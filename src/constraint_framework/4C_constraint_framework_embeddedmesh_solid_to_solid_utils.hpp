@@ -101,6 +101,10 @@ namespace Constraints::EmbeddedMesh
       std::vector<std::shared_ptr<Constraints::EmbeddedMesh::SolidInteractionPair>>&
           embeddedmesh_coupling_pairs);
 
+  std::vector<int> get_node_ids_parent_elements(
+      std::vector<BackgroundInterfaceInfo>& info_background_interface_elements,
+      Core::FE::Discretization& discret);
+
   /**
    * \brief Change integration rule of cut background elements
    * @param cut_elements_vector (in) vector of cut elements
@@ -157,6 +161,53 @@ namespace Constraints::EmbeddedMesh
       const Core::LinAlg::Matrix<Mortar::n_dof_, Background::n_dof_, double>& local_M,
       const Core::LinAlg::Matrix<Mortar::n_dof_, 1, double>& local_kappa,
       const Core::LinAlg::Matrix<Mortar::n_dof_, 1, double>& local_constraint);
+
+  /**
+   * \brief Assemble local penalty contributions of the Nitsche method into
+   * the global matrices.
+   *
+   * @param pair (in) The interface-to-solid pair.
+   * @param discret (in) Discretization
+   * @param global_penalty_interface (in/out) Global penalty contributions from the interface (from
+   * the boundary layer) DOFs
+   * @param global_penalty_background (in/out) Global penalty contributions from the background
+   * solid DOFs
+   * @param global_penalty_interface_background (in/out) Global penalty contributions from the
+   * interface and background DOFs multipliers
+   * @param local_stiffness_penalty_interface (in) Local penalty contributions from the interface of
+   * the pair.
+   * @param local_stiffness_penalty_background (in) Local penalty contributions from the background
+   * of the pair.
+   * @param local_stiffness_penalty_interface_background (in) Local penalty contributions from both
+   * interface and background of the pair.
+   */
+  template <typename Interface, typename ParentInterface, typename Background>
+  void assemble_local_nitsche_contributions(
+      const Constraints::EmbeddedMesh::SolidInteractionPair* pair,
+      const Core::FE::Discretization& discret, Core::LinAlg::SparseMatrix& global_penalty_interface,
+      Core::LinAlg::SparseMatrix& global_penalty_background,
+      Core::LinAlg::SparseMatrix& global_penalty_interface_background,
+      Core::LinAlg::SparseMatrix& global_nitsche_parent,
+      Core::LinAlg::SparseMatrix& global_nitsche_background,
+      Core::LinAlg::SparseMatrix& global_nitsche_parent_background,
+      Core::LinAlg::FEVector<double>& global_penalty_constraint,
+      Core::LinAlg::FEVector<double>& global_nitsche_constraint,
+      const Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&
+          local_stiffness_penalty_interface,
+      const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
+          local_stiffness_penalty_background,
+      const Core::LinAlg::Matrix<Interface::n_dof_, Background::n_dof_, double>&
+          local_stiffness_penalty_interface_background,
+      const Core::LinAlg::Matrix<ParentInterface::n_dof_, ParentInterface::n_dof_, double>&
+          local_stiffness_nitsche_parent,
+      const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
+          local_stiffness_nitsche_background,
+      const Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>&
+          local_stiffness_nitsche_parent_background,
+      const Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>&
+          local_constraint_penalty,
+      const Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>&
+          local_constraint_nitsche);
 
   /**
    * \brief Map a point from the element's parametric space to the physical space

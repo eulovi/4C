@@ -8,6 +8,7 @@
 #include "4C_constraint_framework_embeddedmesh_solid_to_solid_utils.hpp"
 
 #include "4C_constraint_framework_embeddedmesh_interaction_pair_mortar.hpp"
+#include "4C_constraint_framework_embeddedmesh_interaction_pair_nitsche.hpp"
 #include "4C_constraint_framework_embeddedmesh_solid_to_solid_mortar_manager.hpp"
 #include "4C_constraint_framework_input.hpp"
 #include "4C_cut_boundarycell.hpp"
@@ -349,7 +350,7 @@ double Constraints::EmbeddedMesh::get_determinant_interface_element(
   return determinant_interface;
 }
 
-
+// Helper function to create a mortar coupling pair
 std::shared_ptr<Constraints::EmbeddedMesh::SolidInteractionPair> coupling_pair_mortar_factory(
     std::shared_ptr<Core::Elements::Element> interfaceele_real,
     Core::Elements::Element* background_ele,
@@ -410,6 +411,67 @@ std::shared_ptr<Constraints::EmbeddedMesh::SolidInteractionPair> coupling_pair_m
   }
 }
 
+// Helper function to create a Nitsche coupling pair
+std::shared_ptr<Constraints::EmbeddedMesh::SolidInteractionPair> coupling_pair_nitsche_factory(
+    std::shared_ptr<Core::Elements::Element> interfaceele_real,
+    Core::Elements::Element* background_ele,
+    Constraints::EmbeddedMesh::EmbeddedMeshParams& params_ptr,
+    std::shared_ptr<Cut::CutWizard>& cutwizard_ptr,
+    std::vector<std::shared_ptr<Cut::BoundaryCell>>& boundary_cells)
+{
+  switch (interfaceele_real->shape())
+  {
+    case Core::FE::CellType::quad4:
+    {
+      switch (background_ele->shape())
+      {
+        case Core::FE::CellType::hex8:
+        {
+          return std::make_shared<Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<
+              GeometryPair::t_quad4, GeometryPair::t_hex8, GeometryPair::t_hex8>>(
+              interfaceele_real, background_ele, params_ptr, cutwizard_ptr, boundary_cells);
+          break;
+        }
+        default:
+          FOUR_C_THROW(
+              "The interaction pairs with background element of type {} not yet implemented",
+              (Core::FE::cell_type_to_string(background_ele->shape())).c_str());
+          break;
+      }
+      break;
+    }
+    case Core::FE::CellType::nurbs9:
+    {
+      switch (background_ele->shape())
+      {
+        case Core::FE::CellType::hex8:
+        {
+          return std::make_shared<Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<
+              GeometryPair::t_nurbs9, GeometryPair::t_nurbs27, GeometryPair::t_hex8>>(
+              interfaceele_real, background_ele, params_ptr, cutwizard_ptr, boundary_cells);
+          break;
+        }
+        case Core::FE::CellType::wedge6:
+        {
+          return std::make_shared<Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<
+              GeometryPair::t_nurbs9, GeometryPair::t_nurbs27, GeometryPair::t_wedge6>>(
+              interfaceele_real, background_ele, params_ptr, cutwizard_ptr, boundary_cells);
+          break;
+        }
+        default:
+          FOUR_C_THROW(
+              "The interaction pairs with background element of type {} not yet implemented",
+              (Core::FE::cell_type_to_string(background_ele->shape())).c_str());
+          break;
+      }
+      break;
+    }
+    default:
+      FOUR_C_THROW("The interaction pairs with interface element of type {} not yet implemented",
+          (Core::FE::cell_type_to_string(background_ele->shape())));
+  }
+}
+
 std::shared_ptr<Constraints::EmbeddedMesh::SolidInteractionPair> generate_coupling_pair(
     std::shared_ptr<Core::Elements::Element> surface_ele, Core::Elements::Element* background_ele,
     Constraints::EmbeddedMesh::EmbeddedMeshParams& params_ptr,
@@ -421,6 +483,12 @@ std::shared_ptr<Constraints::EmbeddedMesh::SolidInteractionPair> generate_coupli
     case Constraints::EmbeddedMesh::CouplingStrategy::mortar:
     {
       return coupling_pair_mortar_factory(
+          surface_ele, background_ele, params_ptr, cutwizard, coupling_pair_boundary_cells);
+      break;
+    }
+    case Constraints::EmbeddedMesh::CouplingStrategy::nitsche:
+    {
+      return coupling_pair_nitsche_factory(
           surface_ele, background_ele, params_ptr, cutwizard, coupling_pair_boundary_cells);
       break;
     }
@@ -577,6 +645,33 @@ void Constraints::EmbeddedMesh::get_coupling_pairs_and_background_elements(
   }
 }
 
+std::vector<int> Constraints::EmbeddedMesh::get_node_ids_parent_elements(
+    std::vector<BackgroundInterfaceInfo>& info_background_interface_elements,
+    Core::FE::Discretization& discret)
+{
+  std::set<int> parent_node_set;
+
+  // Iterate over the information of the background elements and their corresponding interface
+  // elements
+  for (auto& background_interface_info : info_background_interface_elements)
+  {
+    std::vector<int> parent_node_ids_temp;
+    for (auto iter_interface_ele : background_interface_info.interface_element_global_ids)
+    {
+      Core::Elements::Element* parent_element = discret.g_element(iter_interface_ele);
+
+      for (int i_node = 0; i_node < parent_element->num_node(); i_node++)
+      {
+        parent_node_ids_temp.push_back(parent_element->node_ids()[i_node]);
+      }
+
+      parent_node_set.insert(parent_node_ids_temp.begin(), parent_node_ids_temp.end());
+    }
+  }
+
+  return std::vector<int>(parent_node_set.begin(), parent_node_set.end());
+}
+
 void Constraints::EmbeddedMesh::change_gauss_rule_of_cut_elements(
     std::vector<Core::Elements::Element*> cut_elements_vector, Cut::CutWizard& cutwizard)
 {
@@ -724,6 +819,121 @@ void Constraints::EmbeddedMesh::assemble_local_mortar_contributions(
 
   global_lambda_active.sum_into_global_values(
       Mortar::n_dof_, lambda_row.data(), local_kappa_active.data());
+}
+
+template <typename Interface, typename ParentInterface, typename Background>
+void Constraints::EmbeddedMesh::assemble_local_nitsche_contributions(
+    const Constraints::EmbeddedMesh::SolidInteractionPair* pair,
+    const Core::FE::Discretization& discret, Core::LinAlg::SparseMatrix& global_penalty_interface,
+    Core::LinAlg::SparseMatrix& global_penalty_background,
+    Core::LinAlg::SparseMatrix& global_penalty_interface_background,
+    Core::LinAlg::SparseMatrix& global_nitsche_parent,
+    Core::LinAlg::SparseMatrix& global_nitsche_background,
+    Core::LinAlg::SparseMatrix& global_nitsche_parent_background,
+    Core::LinAlg::FEVector<double>& global_penalty_constraint,
+    Core::LinAlg::FEVector<double>& global_nitsche_constraint,
+    const Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&
+        local_stiffness_penalty_interface,
+    const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
+        local_stiffness_penalty_background,
+    const Core::LinAlg::Matrix<Interface::n_dof_, Background::n_dof_, double>&
+        local_stiffness_penalty_interface_background,
+    const Core::LinAlg::Matrix<ParentInterface::n_dof_, ParentInterface::n_dof_, double>&
+        local_stiffness_nitsche_parent,
+    const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
+        local_stiffness_nitsche_background,
+    const Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>&
+        local_stiffness_nitsche_parent_background,
+    const Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>&
+        local_constraint_penalty,
+    const Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>&
+        local_constraint_nitsche)
+{
+  // Get the GIDs of the interface
+  std::vector<int> interface_row;
+  std::vector<int> dummy_1;
+  std::vector<int> dummy_2;
+
+  pair->element_1().location_vector(discret, interface_row, dummy_1, dummy_2);
+
+  // Get the GIDs of the parent element of interface
+  std::vector<int> parent_row;
+  dummy_1.clear();
+  dummy_2.clear();
+
+  const auto* face_element = dynamic_cast<const Core::Elements::FaceElement*>(&pair->element_1());
+  if (!face_element) FOUR_C_THROW("Cast to FaceElement failed!");
+  const Core::Elements::Element* parent_element = face_element->parent_element();
+  FOUR_C_ASSERT(parent_element != nullptr, "Parent element of the interface face is not set!");
+
+  parent_element->location_vector(discret, parent_row, dummy_1, dummy_2);
+
+  // Get the GIDs of the background
+  std::vector<int> background_row;
+  dummy_1.clear();
+  dummy_2.clear();
+  pair->element_2().location_vector(discret, background_row, dummy_1, dummy_2);
+
+  // Concatenate GIDs from the interface and background
+  std::vector<int> interface_background_row = interface_row;
+  interface_background_row.insert(
+      interface_background_row.end(), background_row.begin(), background_row.end());
+
+  // Concatenate GIDs from the parent and background
+  std::vector<int> parent_background_row = parent_row;
+  parent_background_row.insert(
+      parent_background_row.end(), background_row.begin(), background_row.end());
+
+  // Assemble into the global matrices. All contributions here are assumed to be symmetric.
+  for (unsigned int i_interface = 0; i_interface < Interface::n_dof_; ++i_interface)
+  {
+    for (unsigned int j_interface = 0; j_interface < Interface::n_dof_; ++j_interface)
+    {
+      global_penalty_interface.fe_assemble(
+          local_stiffness_penalty_interface(i_interface, j_interface), interface_row[i_interface],
+          interface_row[j_interface]);
+    }
+    for (unsigned int i_background = 0; i_background < Background::n_dof_; ++i_background)
+    {
+      global_penalty_interface_background.fe_assemble(
+          local_stiffness_penalty_interface_background(i_interface, i_background),
+          interface_row[i_interface], background_row[i_background]);
+    }
+  }
+
+  for (unsigned int i_parent = 0; i_parent < ParentInterface::n_dof_; ++i_parent)
+  {
+    for (unsigned int j_parent = 0; j_parent < ParentInterface::n_dof_; ++j_parent)
+    {
+      global_nitsche_parent.fe_assemble(local_stiffness_nitsche_parent(i_parent, j_parent),
+          parent_row[i_parent], parent_row[j_parent]);
+    }
+    for (unsigned int i_background = 0; i_background < Background::n_dof_; ++i_background)
+    {
+      global_nitsche_parent_background.fe_assemble(
+          local_stiffness_nitsche_parent_background(i_parent, i_background), parent_row[i_parent],
+          background_row[i_background]);
+    }
+  }
+
+  for (unsigned int i_background = 0; i_background < Background::n_dof_; ++i_background)
+  {
+    for (unsigned int j_background = 0; j_background < Background::n_dof_; ++j_background)
+    {
+      global_penalty_background.fe_assemble(
+          local_stiffness_penalty_background(i_background, j_background),
+          background_row[i_background], background_row[j_background]);
+      global_nitsche_background.fe_assemble(
+          local_stiffness_nitsche_background(i_background, j_background),
+          background_row[i_background], background_row[j_background]);
+    }
+  }
+
+  // Assemble into the global force.
+  global_penalty_constraint.sum_into_global_values(Interface::n_dof_ + Background::n_dof_,
+      interface_background_row.data(), local_constraint_penalty.data());
+  global_nitsche_constraint.sum_into_global_values(ParentInterface::n_dof_ + Background::n_dof_,
+      parent_background_row.data(), local_constraint_nitsche.data());
 }
 
 
@@ -969,6 +1179,42 @@ namespace Constraints::EmbeddedMesh
   initialize_template_assemble_local_mortar_contributions(t_quad4, t_nurbs27, t_quad4);
   initialize_template_assemble_local_mortar_contributions(t_nurbs9, t_nurbs27, t_nurbs9);
   initialize_template_assemble_local_mortar_contributions(t_nurbs9, t_wedge6, t_nurbs9);
+
+#define initialize_template_assemble_local_nitsche_contributions(                             \
+    Interface, ParentInterface, Background)                                                   \
+  template void assemble_local_nitsche_contributions<Interface, ParentInterface, Background>( \
+      const Constraints::EmbeddedMesh::SolidInteractionPair* pair,                            \
+      const Core::FE::Discretization& discret,                                                \
+      Core::LinAlg::SparseMatrix& global_penalty_interface,                                   \
+      Core::LinAlg::SparseMatrix& global_penalty_background,                                  \
+      Core::LinAlg::SparseMatrix& global_penalty_interface_background,                        \
+      Core::LinAlg::SparseMatrix& global_nitsche_interface,                                   \
+      Core::LinAlg::SparseMatrix& global_nitsche_background,                                  \
+      Core::LinAlg::SparseMatrix& global_nitsche_interface_background,                        \
+      Core::LinAlg::FEVector<double>& global_penalty_constraint,                              \
+      Core::LinAlg::FEVector<double>& global_nitsche_constraint,                              \
+      const Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&               \
+          local_stiffness_penalty_interface,                                                  \
+      const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&             \
+          local_stiffness_penalty_background,                                                 \
+      const Core::LinAlg::Matrix<Interface::n_dof_, Background::n_dof_, double>&              \
+          local_stiffness_penalty_interface_background,                                       \
+      const Core::LinAlg::Matrix<ParentInterface::n_dof_, ParentInterface::n_dof_, double>&   \
+          local_stiffness_nitsche_parent,                                                     \
+      const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&             \
+          local_stiffness_nitsche_background,                                                 \
+      const Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>&        \
+          local_stiffness_nitsche_parent_background,                                          \
+      const Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>&          \
+          local_constraint_penalty,                                                           \
+      const Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>&    \
+          local_constraint_nitsche);
+
+  initialize_template_assemble_local_nitsche_contributions(t_quad4, t_hex8, t_hex8);
+  initialize_template_assemble_local_nitsche_contributions(t_nurbs9, t_nurbs27, t_hex8);
+  initialize_template_assemble_local_nitsche_contributions(t_quad4, t_hex8, t_nurbs27);
+  initialize_template_assemble_local_nitsche_contributions(t_nurbs9, t_nurbs27, t_nurbs27);
+  initialize_template_assemble_local_nitsche_contributions(t_nurbs9, t_nurbs27, t_wedge6);
 
 #define initialize_template_template_project_boundary_cell_gauss_rule_on_interface( \
     Surface, boundarycell_distype)                                                  \

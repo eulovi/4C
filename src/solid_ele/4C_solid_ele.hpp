@@ -221,6 +221,9 @@ namespace Discret::Elements
         const std::function<void(Mat::So3Material&, double integration_factor, int gp)>& integrator)
         const;
 
+    //! Get the kinematic type of the element
+    FourC::Solid::KinemType kinematic_type() const { return solid_ele_property_.kintype; }
+
    private:
     //! cell type
     Core::FE::CellType celltype_ = Core::FE::CellType::dis_none;

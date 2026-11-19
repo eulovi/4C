@@ -40,6 +40,7 @@ namespace Solid
 namespace Constraints::EmbeddedMesh
 {
   class SolidInteractionPair;
+  struct BackgroundInterfaceInfo;
 
   class SolidToSolidCouplingManager
   {
@@ -161,6 +162,8 @@ namespace Constraints::EmbeddedMesh
         embedded_mesh_solid_pairs_;
 
     std::shared_ptr<Core::IO::VisualizationManager> visualization_manager_;
+
+    std::vector<BackgroundInterfaceInfo> info_background_interface_elements_;
   };
 }  // namespace Constraints::EmbeddedMesh
 
