@@ -113,11 +113,7 @@ namespace Constraints::EmbeddedMesh
     //! @name Evaluation methods
     /**
      * \brief Evaluate the global matrices and vectors resulting from the coupling method.
-     * \brief Evaluate the global matrices and vectors resulting from the coupling method.
      * @param discret (in) Discretization, used to get the boundary layer GIDs.
-     * @param coupling_manager (in) Manager for the specific type of coupling technique
-     * @param global_matrices (in) A map of sparse matrices resulting from the coupling method.
-     * @param global_vectors (in) A map of FEVectors resulting from the coupling method.
      * @param coupling_manager (in) Manager for the specific type of coupling technique
      * @param global_matrices (in) A map of sparse matrices resulting from the coupling method.
      * @param global_vectors (in) A map of FEVectors resulting from the coupling method.

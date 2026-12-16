@@ -70,7 +70,6 @@ void get_mortar_parameters(
 
 void get_nitsche_parameters(
     Constraints::EmbeddedMesh::EmbeddedMeshParams& embedded_mesh_coupling_params,
-    Teuchos::ParameterList& constraint_parameter_list,
     const Teuchos::ParameterList& embedded_mesh_parameter_list)
 {
   auto embedded_mesh_coupling_strategy =
@@ -106,8 +105,7 @@ void get_coupling_parameters(
     }
     case Constraints::EmbeddedMesh::CouplingStrategy::nitsche:
     {
-      get_nitsche_parameters(
-          embedded_mesh_coupling_params, constraint_parameter_list, embedded_mesh_parameter_list);
+      get_nitsche_parameters(embedded_mesh_coupling_params, embedded_mesh_parameter_list);
       break;
     }
     default:

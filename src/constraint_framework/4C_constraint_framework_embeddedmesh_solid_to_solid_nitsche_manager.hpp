@@ -21,8 +21,6 @@
 FOUR_C_NAMESPACE_OPEN
 
 // Forward declarations.
-class Map;
-
 namespace Core::LinAlg
 {
   class SparseMatrix;
@@ -40,11 +38,6 @@ namespace Solid
     class BaseDataGlobalState;
   }
 }  // namespace Solid
-
-namespace LinAlg
-{
-  class SparseMatrix;
-}  // namespace LinAlg
 
 namespace Constraints::EmbeddedMesh
 {

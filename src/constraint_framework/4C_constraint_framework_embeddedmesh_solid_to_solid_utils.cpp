@@ -1212,8 +1212,6 @@ namespace Constraints::EmbeddedMesh
 
   initialize_template_assemble_local_nitsche_contributions(t_quad4, t_hex8, t_hex8);
   initialize_template_assemble_local_nitsche_contributions(t_nurbs9, t_nurbs27, t_hex8);
-  initialize_template_assemble_local_nitsche_contributions(t_quad4, t_hex8, t_nurbs27);
-  initialize_template_assemble_local_nitsche_contributions(t_nurbs9, t_nurbs27, t_nurbs27);
   initialize_template_assemble_local_nitsche_contributions(t_nurbs9, t_nurbs27, t_wedge6);
 
 #define initialize_template_template_project_boundary_cell_gauss_rule_on_interface( \

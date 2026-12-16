@@ -37,9 +37,10 @@ Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface, Par
   params_ = params_ptr;
 
   // Get a pointer to the parent element of element_1()
-  auto face_element = dynamic_cast<const Core::Elements::FaceElement*>(&this->element_1());
-  if (!face_element) FOUR_C_THROW("Cast to FaceElement failed!");
-  parent_element1_ = (face_element->parent_element());
+  face_element1_ = dynamic_cast<const Core::Elements::FaceElement*>(&this->element_1());
+  if (!face_element1_) FOUR_C_THROW("Cast to FaceElement failed!");
+  FOUR_C_ASSERT(face_element1_->parent_element() != nullptr,
+      "Parent element of the interface face is not set!");
 
   // Get kinematics of parent and background elements
   auto* parent_solid_ele =
@@ -159,6 +160,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     std::map<std::string, std::shared_ptr<Core::LinAlg::SparseMatrix>>& global_matrices,
     std::map<std::string, std::shared_ptr<Core::LinAlg::FEVector<double>>>& global_vectors)
 {
+  // Check that this manager is a Nitsche manager just to be sure that is not another manager
   const auto* nitsche_manager =
       dynamic_cast<const Constraints::EmbeddedMesh::SolidToSolidNitscheManager*>(coupling_manager);
   if (nitsche_manager == nullptr)
@@ -166,7 +168,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     FOUR_C_THROW("This coupling manager is not a SolidToSolidNitscheManager.");
   }
 
-  evaluate_and_assemble_nitsche_contributions(discret, nitsche_manager,
+  evaluate_and_assemble_nitsche_contributions(discret,
       *global_matrices.at("global_penalty_interface"),
       *global_matrices.at("global_penalty_background"),
       *global_matrices.at("global_penalty_interface_background"),
@@ -181,7 +183,6 @@ template <typename Interface, typename ParentInterface, typename Background>
 void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface, ParentInterface,
     Background>::evaluate_and_assemble_nitsche_contributions(const Core::FE::Discretization&
                                                                  discret,
-    const Constraints::EmbeddedMesh::SolidToSolidNitscheManager* nitsche_manager,
     Core::LinAlg::SparseMatrix& global_penalty_interface,
     Core::LinAlg::SparseMatrix& global_penalty_background,
     Core::LinAlg::SparseMatrix& global_penalty_interface_background,
@@ -238,8 +239,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
  */
 template <int dim>
 void interface_element_gp_in_solid(const Core::Elements::FaceElement& face_element,
-    const double wgt, const double* gp_coord_face, Core::LinAlg::Matrix<dim, 1>& gp_coord_parent,
-    Core::LinAlg::Matrix<dim, dim>& derivtrafo)
+    const Core::Elements::Element& parent_element, const double wgt, const double* gp_coord_face,
+    Core::LinAlg::Matrix<dim, 1>& gp_coord_parent, Core::LinAlg::Matrix<dim, dim>& derivtrafo)
 {
   Core::FE::CollectedGaussPoints intpoints =
       Core::FE::CollectedGaussPoints(1);  // reserve just for 1 entry ...
@@ -250,8 +251,7 @@ void interface_element_gp_in_solid(const Core::Elements::FaceElement& face_eleme
   derivtrafo.clear();
 
   Core::FE::boundary_gp_to_parent_gp<dim>(temp_gp_coord_parent, derivtrafo, intpoints,
-      face_element.parent_element()->shape(), face_element.shape(),
-      face_element.face_parent_number());
+      parent_element.shape(), face_element.shape(), face_element.face_parent_number());
 
   // coordinates of the current integration point in parent coordinate system
   for (int idim = 0; idim < dim; idim++) gp_coord_parent(idim) = temp_gp_coord_parent(0, idim);
@@ -551,8 +551,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     double& nitsche_average_weight_param)
 {
   // The following calculations are meant for 3D elements, therefore check the dimension of the
-  // interface parent element and the background element.
-  FOUR_C_ASSERT(Interface::spatial_dim_ + 1 != 3 or Background::spatial_dim_ != 3,
+  // interface's parent element and the background element.
+  FOUR_C_ASSERT(ParentInterface::element_dim_ + 1 != 3 or Background::element_dim_ != 3,
       "The following implementation is only for 3d elements.");
 
   // Initialize the local stress matrices.
@@ -570,8 +570,6 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
       Core::LinAlg::Initialization::zero);
 
   // Matrix for derivatives of the shape functions with respect to the parametric coordinates
-  Core::LinAlg::Matrix<Interface::element_dim_, Interface::n_nodes_, double> dN_interface(
-      Core::LinAlg::Initialization::zero);
   Core::LinAlg::Matrix<ParentInterface::element_dim_, ParentInterface::n_nodes_, double> dN_parent(
       Core::LinAlg::Initialization::zero);
   Core::LinAlg::Matrix<Background::element_dim_, Background::n_nodes_, double> dN_background(
@@ -621,12 +619,10 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     // To evaluate the first Piola-Kirchhoff stresses in the parent element of the face element, we
     // need to obtain the corresponding coordinates of the Gauss points of the face element
     // projected into its parent element
-    auto face_element = dynamic_cast<const Core::Elements::FaceElement*>(&element_1());
-    if (!face_element) FOUR_C_THROW("Cast to FaceElement failed!");
     Core::LinAlg::Matrix<3, 1> xi_parent(Core::LinAlg::Initialization::zero);
     Core::LinAlg::Matrix<3, 3> temp;
     interface_element_gp_in_solid<Interface::spatial_dim_>(
-        *face_element, 1., xi_interface.data(), xi_parent, temp);
+        face_element_1(), parent_element_1(), 1., xi_interface.data(), xi_parent, temp);
 
     // Clear the shape function matrices
     N_interface.clear();
@@ -642,8 +638,6 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     GeometryPair::EvaluateShapeFunction<Background>::evaluate(
         N_background, xi_background, ele2pos_.shape_function_data_);
 
-    GeometryPair::EvaluateShapeFunction<Interface>::evaluate_deriv1(
-        dN_interface, xi_interface, ele1pos_.shape_function_data_);
     GeometryPair::EvaluateShapeFunction<ParentInterface>::evaluate_deriv1(
         dN_parent, xi_parent, ele1parentpos_.shape_function_data_);
     GeometryPair::EvaluateShapeFunction<Background>::evaluate_deriv1(
@@ -705,8 +699,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     // These locations are saved in a vector and used for calculating the contributions to the
     // stiffness matrix.
     std::vector<int> id_nodes_parent_ele;
-    auto nodes_parent_ele = face_element->parent_element()->nodes();
-    for (int inode = 0; inode < face_element->parent_element()->num_node(); ++inode)
+    auto nodes_parent_ele = parent_element_1().nodes();
+    for (int inode = 0; inode < parent_element_1().num_node(); ++inode)
       id_nodes_parent_ele.push_back(nodes_parent_ele[inode]->id());
 
     std::unordered_map<int, int> interface_solid_index;
@@ -715,8 +709,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
       interface_solid_index[id_nodes_parent_ele[i]] = i;
 
     std::vector<int> id_nodes_face_ele;
-    auto nodes_face_ele = face_element->nodes();
-    for (int inode = 0; inode < face_element->num_node(); ++inode)
+    auto nodes_face_ele = face_element_1().nodes();
+    for (int inode = 0; inode < face_element_1().num_node(); ++inode)
       id_nodes_face_ele.push_back(nodes_face_ele[inode]->id());
 
     std::vector<unsigned int> nodes_interface_locations;
@@ -838,9 +832,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
         i_background_node++)
       for (unsigned int i_dir = 0; i_dir < 3; i_dir++)
       {
-        auto [d_pk1_i_background, lin_dependencies_i_background] =
-            evaluate_variation_first_pk_at_node_dir(
-                i_background_node, i_dir, quantities_at_xi_background, element2_kinem_);
+        auto [d_pk1_i_background, _] = evaluate_variation_first_pk_at_node_dir(
+            i_background_node, i_dir, quantities_at_xi_background, element2_kinem_);
 
         Core::LinAlg::Matrix<3, 1> traction_i_background(Core::LinAlg::Initialization::zero);
         traction_i_background.multiply(d_pk1_i_background, unit_normal_interface);
@@ -1086,8 +1079,6 @@ namespace Constraints::EmbeddedMesh
   template class SurfaceToBackgroundCouplingPairNitsche<t_quad4, t_hex8, t_hex8>;
   template class SurfaceToBackgroundCouplingPairNitsche<t_nurbs9, t_nurbs27, t_hex8>;
   template class SurfaceToBackgroundCouplingPairNitsche<t_nurbs9, t_nurbs27, t_wedge6>;
-  template class SurfaceToBackgroundCouplingPairNitsche<t_quad4, t_hex8, t_nurbs27>;
-  template class SurfaceToBackgroundCouplingPairNitsche<t_nurbs9, t_nurbs27, t_nurbs27>;
 
 }  // namespace Constraints::EmbeddedMesh
 

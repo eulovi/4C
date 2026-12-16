@@ -21,8 +21,6 @@ FOUR_C_NAMESPACE_OPEN
 
 namespace Constraints::EmbeddedMesh
 {
-  class SolidToSolidNitscheManager;
-
   template <typename Interface, typename ParentInterface, typename Background>
   class SurfaceToBackgroundCouplingPairNitsche : public SolidInteractionPair
   {
@@ -49,6 +47,15 @@ namespace Constraints::EmbeddedMesh
       FOUR_C_THROW("This function is not implemented for a Nitsche pair");
     }
 
+    //! Get face element of first element
+    const Core::Elements::FaceElement& face_element_1() const { return *face_element1_; }
+
+    //! Get parent element of first element
+    const Core::Elements::Element& parent_element_1() const
+    {
+      return *face_element1_->parent_element();
+    }
+
     //! @name Evaluation methods
     /**
      * \brief Evaluate the global matrices and vectors resulting from the coupling method.
@@ -66,7 +73,6 @@ namespace Constraints::EmbeddedMesh
     /**
      * \brief Evaluate the global matrices and vectors resulting from Nitsche coupling.
      * @param discret (in) Discretization, used to get the interface GIDs.
-     * @param nitsche_manager (in) Nitsche manager, used to get the Lagrange multiplier GIDs.
      * @param global_penalty_interface (in/out) Penalty constraint equations derived w.r.t the
      * interface DOFs.
      * @param global_penalty_background (in/out) Penalty constraint equations derived w.r.t the
@@ -85,7 +91,6 @@ namespace Constraints::EmbeddedMesh
      * Nitsche method
      */
     void evaluate_and_assemble_nitsche_contributions(const Core::FE::Discretization& discret,
-        const Constraints::EmbeddedMesh::SolidToSolidNitscheManager* nitsche_manager,
         Core::LinAlg::SparseMatrix& global_penalty_interface,
         Core::LinAlg::SparseMatrix& global_penalty_background,
         Core::LinAlg::SparseMatrix& global_penalty_interface_background,
@@ -148,17 +153,14 @@ namespace Constraints::EmbeddedMesh
         Core::IO::VisualizationData& background_integration_points_visualization_data,
         Core::IO::VisualizationData& interface_integration_points_visualization_data) override;
 
-    //! Get parent element of first element
-    const Core::Elements::Element& parent_element_1() const { return *parent_element1_; };
-
     //! Kinematics of parent element
     Solid::KinemType parent_element1_kinem_;
 
     //! Kinematics of background element
     Solid::KinemType element2_kinem_;
 
-    //! Pointer to the parent element of element_1()
-    const Core::Elements::Element* parent_element1_ = nullptr;
+    //! Interface element (element_1()) as a face element, to access its parent element
+    const Core::Elements::FaceElement* face_element1_ = nullptr;
 
     //! Initial nodal positions (and tangents) of the interface element.
     GeometryPair::ElementData<Interface, double> ele1pos_;

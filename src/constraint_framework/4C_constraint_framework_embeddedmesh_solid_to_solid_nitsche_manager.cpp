@@ -31,10 +31,8 @@ Constraints::EmbeddedMesh::SolidToSolidNitscheManager::SolidToSolidNitscheManage
     : SolidToSolidCouplingManager(discret, embedded_mesh_coupling_params, visualization_manager)
 {
   // Get the indices of the DOFs related to the parent elements of the interface
-  std::vector<int> parent_dofs_temp = Constraints::EmbeddedMesh::get_node_ids_parent_elements(
+  parent_node_ids_ = Constraints::EmbeddedMesh::get_node_ids_parent_elements(
       info_background_interface_elements_, *discret_);
-  parent_node_ids_.reserve(parent_dofs_temp.size());
-  parent_node_ids_.insert(parent_node_ids_.end(), parent_dofs_temp.begin(), parent_dofs_temp.end());
 
   // Setup the solid to solid Nitsche manager
   Core::LinAlg::Vector<double> disp_col_vec(*discret_->dof_col_map());
@@ -45,15 +43,6 @@ Constraints::EmbeddedMesh::SolidToSolidNitscheManager::SolidToSolidNitscheManage
 void Constraints::EmbeddedMesh::SolidToSolidNitscheManager::setup(
     const Core::LinAlg::Vector<double>& displacement_vector)
 {
-  // Get the global ids of all mesh nodes on this rank
-  std::vector<int> my_interface_nodes_gid;
-  for (int i_node = 0; i_node < discret_->node_row_map()->num_my_elements(); i_node++)
-  {
-    Core::Nodes::Node const& node = *(discret_->l_row_node(i_node));
-    if (Constraints::EmbeddedMesh::is_interface_node(*discret_, node))
-      my_interface_nodes_gid.push_back(node.id());
-  }
-
   // Create the maps for interface and background DOFs.
   set_global_maps();
 
