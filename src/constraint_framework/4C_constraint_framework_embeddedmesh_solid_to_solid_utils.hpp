@@ -102,8 +102,8 @@ namespace Constraints::EmbeddedMesh
           embeddedmesh_coupling_pairs);
 
   std::vector<int> get_node_ids_parent_elements(
-      std::vector<BackgroundInterfaceInfo>& info_background_interface_elements,
-      Core::FE::Discretization& discret);
+      const std::vector<BackgroundInterfaceInfo>& info_background_interface_elements,
+      const Core::FE::Discretization& discret);
 
   /**
    * \brief Change integration rule of cut background elements

@@ -468,7 +468,7 @@ std::shared_ptr<Constraints::EmbeddedMesh::SolidInteractionPair> coupling_pair_n
     }
     default:
       FOUR_C_THROW("The interaction pairs with interface element of type {} not yet implemented",
-          (Core::FE::cell_type_to_string(background_ele->shape())));
+          (Core::FE::cell_type_to_string(interfaceele_real->shape())));
   }
 }
 
@@ -646,26 +646,20 @@ void Constraints::EmbeddedMesh::get_coupling_pairs_and_background_elements(
 }
 
 std::vector<int> Constraints::EmbeddedMesh::get_node_ids_parent_elements(
-    std::vector<BackgroundInterfaceInfo>& info_background_interface_elements,
-    Core::FE::Discretization& discret)
+    const std::vector<BackgroundInterfaceInfo>& info_background_interface_elements,
+    const Core::FE::Discretization& discret)
 {
   std::set<int> parent_node_set;
 
   // Iterate over the information of the background elements and their corresponding interface
-  // elements
-  for (auto& background_interface_info : info_background_interface_elements)
+  // elements, and collect the node ids of the parent elements
+  for (const auto& background_interface_info : info_background_interface_elements)
   {
-    std::vector<int> parent_node_ids_temp;
-    for (auto iter_interface_ele : background_interface_info.interface_element_global_ids)
+    for (const int iter_interface_ele_gid : background_interface_info.interface_element_global_ids)
     {
-      Core::Elements::Element* parent_element = discret.g_element(iter_interface_ele);
-
-      for (int i_node = 0; i_node < parent_element->num_node(); i_node++)
-      {
-        parent_node_ids_temp.push_back(parent_element->node_ids()[i_node]);
-      }
-
-      parent_node_set.insert(parent_node_ids_temp.begin(), parent_node_ids_temp.end());
+      const Core::Elements::Element* parent_element = discret.g_element(iter_interface_ele_gid);
+      const int* node_ids = parent_element->node_ids();
+      parent_node_set.insert(node_ids, node_ids + parent_element->num_node());
     }
   }
 

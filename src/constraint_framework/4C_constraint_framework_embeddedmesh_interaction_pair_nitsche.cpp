@@ -33,9 +33,6 @@ Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface, Par
     std::vector<std::shared_ptr<Cut::BoundaryCell>>& boundary_cells)
     : SolidInteractionPair(element1, element2, params_ptr, cutwizard_ptr, boundary_cells)
 {
-  // Add parameters
-  params_ = params_ptr;
-
   // Get a pointer to the parent element of element_1()
   face_element1_ = dynamic_cast<const Core::Elements::FaceElement*>(&this->element_1());
   if (!face_element1_) FOUR_C_THROW("Cast to FaceElement failed!");
@@ -176,7 +173,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
       *global_matrices.at("global_nitsche_background"),
       *global_matrices.at("global_nitsche_parent_background"),
       *global_vectors.at("global_penalty_constraint"),
-      *global_vectors.at("global_nitsche_constraint"), params_.nitsche_average_weight_param_);
+      *global_vectors.at("global_nitsche_constraint"));
 }
 
 template <typename Interface, typename ParentInterface, typename Background>
@@ -190,7 +187,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     Core::LinAlg::SparseMatrix& global_nitsche_background,
     Core::LinAlg::SparseMatrix& global_nitsche_parent_background,
     Core::LinAlg::FEVector<double>& global_penalty_constraint,
-    Core::LinAlg::FEVector<double>& global_nitsche_constraint, double& nitsche_average_weight_param)
+    Core::LinAlg::FEVector<double>& global_nitsche_constraint)
 {
   // Initialize variables for local penalty contributions.
   Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>
@@ -220,7 +217,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
   // Evaluate stress contributions of Nitsche method
   evaluate_stress_contributions_nitsche(discret, local_stiffness_nitsche_parent_interface,
       local_stiffness_nitsche_background, local_stiffness_nitsche_parent_background,
-      local_constraint_nitsche, nitsche_average_weight_param);
+      local_constraint_nitsche);
 
   // Assemble into global matrices.
   assemble_local_nitsche_contributions<Interface, ParentInterface, Background>(this, discret,
@@ -547,12 +544,11 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>&
         local_stiffness_nitsche_parent_background,
     Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>&
-        local_constraint_nitsche,
-    double& nitsche_average_weight_param)
+        local_constraint_nitsche)
 {
   // The following calculations are meant for 3D elements, therefore check the dimension of the
   // interface's parent element and the background element.
-  FOUR_C_ASSERT(ParentInterface::element_dim_ + 1 != 3 or Background::element_dim_ != 3,
+  FOUR_C_ASSERT(ParentInterface::element_dim_ == 3 or Background::element_dim_ == 3,
       "The following implementation is only for 3d elements.");
 
   // Initialize the local stress matrices.
@@ -670,8 +666,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     Core::LinAlg::Matrix<3, 1> traction_pk1_weighted(Core::LinAlg::Initialization::zero);
     for (int i_dim = 0; i_dim < 3; ++i_dim)
       traction_pk1_weighted(i_dim) =
-          nitsche_average_weight_param * traction_pk1_interface(i_dim) +
-          (1.0 - nitsche_average_weight_param) * traction_pk1_background(i_dim);
+          params_.nitsche_average_weight_param_ * traction_pk1_interface(i_dim) +
+          (1.0 - params_.nitsche_average_weight_param_) * traction_pk1_background(i_dim);
 
     // Evaluate gap between interface and background at this gauss point
     Core::LinAlg::Matrix<3, 1> displacement_at_xi_interface(Core::LinAlg::Initialization::zero);
@@ -746,7 +742,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
             d_pk1_parent_disp_interface(i_parent_node * 3 + i_dir,
                 nodes_interface_locations[j_interface_node] * 3 + j_dir) -=
                 traction_d_pk1_i_interface(j_dir) * N_interface(j_interface_node) *
-                nitsche_average_weight_param * weight * determinant_interface;
+                params_.nitsche_average_weight_param_ * weight * determinant_interface;
           }
         }
       }
@@ -776,7 +772,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
             local_stiffness_nitsche_parent(i_parent_node * 3 + i_dir, j_parent_node * 3 + j_dir) -=
                 (traction_lin_var_pk1(0) * gap_at_xi(0) + traction_lin_var_pk1(1) * gap_at_xi(1) +
                     traction_lin_var_pk1(2) * gap_at_xi(2)) *
-                nitsche_average_weight_param * weight * determinant_interface;
+                params_.nitsche_average_weight_param_ * weight * determinant_interface;
           }
         }
       }
@@ -798,7 +794,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
             local_stiffness_nitsche_parent_background(
                 i_parent_node * 3 + i_dir, j_background_node * 3 + j_dir) +=
                 traction_d_pk1_i_parent(j_dir) * N_background(j_background_node) *
-                nitsche_average_weight_param * weight * determinant_interface;
+                params_.nitsche_average_weight_param_ * weight * determinant_interface;
           }
       }
 
@@ -820,7 +816,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
                 nodes_interface_locations[i_interface_node] * 3 + i_dir,
                 j_background_node * 3 + j_dir) -=
                 N_interface(i_interface_node) * traction_d_pk1_j_background(i_dir) *
-                (1.0 - nitsche_average_weight_param) * weight * determinant_interface;
+                (1.0 - params_.nitsche_average_weight_param_) * weight * determinant_interface;
           }
         }
 
@@ -846,7 +842,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
             d_pk1_background_disp_background(
                 i_background_node * 3 + i_dir, j_background_node * 3 + j_dir) +=
                 traction_i_background(j_dir) * N_background(j_background_node) *
-                (1.0 - nitsche_average_weight_param) * weight * determinant_interface;
+                (1.0 - params_.nitsche_average_weight_param_) * weight * determinant_interface;
           }
         }
       }
@@ -877,7 +873,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
                 i_background_node * 3 + i_dir, j_background_node * 3 + j_dir) -=
                 (traction_lin_d_pk1(0) * gap_at_xi(0) + traction_lin_d_pk1(1) * gap_at_xi(1) +
                     traction_lin_d_pk1(2) * gap_at_xi(2)) *
-                (1.0 - nitsche_average_weight_param) * weight * determinant_interface;
+                (1.0 - params_.nitsche_average_weight_param_) * weight * determinant_interface;
           }
         }
       }
@@ -895,7 +891,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
         local_constraint_nitsche(i_parent_node * 3 + i_dir) -=
             (d_traction_i_parent(0) * gap_at_xi(0) + d_traction_i_parent(1) * gap_at_xi(1) +
                 d_traction_i_parent(2) * gap_at_xi(2)) *
-            nitsche_average_weight_param * weight * determinant_interface;
+            params_.nitsche_average_weight_param_ * weight * determinant_interface;
       }
 
     for (unsigned int i_background_node = 0; i_background_node < Background::n_nodes_;
@@ -911,7 +907,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
         local_constraint_nitsche(ParentInterface::n_dof_ + i_background_node * 3 + i_dir) -=
             (d_traction_i_background(0) * gap_at_xi(0) + d_traction_i_background(1) * gap_at_xi(1) +
                 d_traction_i_background(2) * gap_at_xi(2)) *
-            (1.0 - nitsche_average_weight_param) * weight * determinant_interface;
+            (1.0 - params_.nitsche_average_weight_param_) * weight * determinant_interface;
       }
 
     for (unsigned int i_interface_node = 0; i_interface_node < Interface::n_nodes_;
