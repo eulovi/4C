@@ -821,11 +821,11 @@ void Constraints::EmbeddedMesh::assemble_local_nitsche_contributions(
     const Core::FE::Discretization& discret, Core::LinAlg::SparseMatrix& global_penalty_interface,
     Core::LinAlg::SparseMatrix& global_penalty_background,
     Core::LinAlg::SparseMatrix& global_penalty_interface_background,
-    Core::LinAlg::SparseMatrix& global_nitsche_parent,
-    Core::LinAlg::SparseMatrix& global_nitsche_background,
-    Core::LinAlg::SparseMatrix& global_nitsche_parent_background,
+    Core::LinAlg::SparseMatrix& global_stress_parent,
+    Core::LinAlg::SparseMatrix& global_stress_background,
+    Core::LinAlg::SparseMatrix& global_stress_parent_background,
     Core::LinAlg::FEVector<double>& global_penalty_constraint,
-    Core::LinAlg::FEVector<double>& global_nitsche_constraint,
+    Core::LinAlg::FEVector<double>& global_stress_constraint,
     const Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&
         local_stiffness_penalty_interface,
     const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
@@ -899,12 +899,12 @@ void Constraints::EmbeddedMesh::assemble_local_nitsche_contributions(
   {
     for (unsigned int j_parent = 0; j_parent < ParentInterface::n_dof_; ++j_parent)
     {
-      global_nitsche_parent.fe_assemble(local_stiffness_nitsche_parent(i_parent, j_parent),
+      global_stress_parent.fe_assemble(local_stiffness_nitsche_parent(i_parent, j_parent),
           parent_row[i_parent], parent_row[j_parent]);
     }
     for (unsigned int i_background = 0; i_background < Background::n_dof_; ++i_background)
     {
-      global_nitsche_parent_background.fe_assemble(
+      global_stress_parent_background.fe_assemble(
           local_stiffness_nitsche_parent_background(i_parent, i_background), parent_row[i_parent],
           background_row[i_background]);
     }
@@ -917,7 +917,7 @@ void Constraints::EmbeddedMesh::assemble_local_nitsche_contributions(
       global_penalty_background.fe_assemble(
           local_stiffness_penalty_background(i_background, j_background),
           background_row[i_background], background_row[j_background]);
-      global_nitsche_background.fe_assemble(
+      global_stress_background.fe_assemble(
           local_stiffness_nitsche_background(i_background, j_background),
           background_row[i_background], background_row[j_background]);
     }
@@ -926,7 +926,7 @@ void Constraints::EmbeddedMesh::assemble_local_nitsche_contributions(
   // Assemble into the global force.
   global_penalty_constraint.sum_into_global_values(Interface::n_dof_ + Background::n_dof_,
       interface_background_row.data(), local_constraint_penalty.data());
-  global_nitsche_constraint.sum_into_global_values(ParentInterface::n_dof_ + Background::n_dof_,
+  global_stress_constraint.sum_into_global_values(ParentInterface::n_dof_ + Background::n_dof_,
       parent_background_row.data(), local_constraint_nitsche.data());
 }
 
@@ -1182,11 +1182,11 @@ namespace Constraints::EmbeddedMesh
       Core::LinAlg::SparseMatrix& global_penalty_interface,                                   \
       Core::LinAlg::SparseMatrix& global_penalty_background,                                  \
       Core::LinAlg::SparseMatrix& global_penalty_interface_background,                        \
-      Core::LinAlg::SparseMatrix& global_nitsche_interface,                                   \
-      Core::LinAlg::SparseMatrix& global_nitsche_background,                                  \
-      Core::LinAlg::SparseMatrix& global_nitsche_interface_background,                        \
+      Core::LinAlg::SparseMatrix& global_stress_interface,                                    \
+      Core::LinAlg::SparseMatrix& global_stress_background,                                   \
+      Core::LinAlg::SparseMatrix& global_stress_interface_background,                         \
       Core::LinAlg::FEVector<double>& global_penalty_constraint,                              \
-      Core::LinAlg::FEVector<double>& global_nitsche_constraint,                              \
+      Core::LinAlg::FEVector<double>& global_stress_constraint,                               \
       const Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&               \
           local_stiffness_penalty_interface,                                                  \
       const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&             \

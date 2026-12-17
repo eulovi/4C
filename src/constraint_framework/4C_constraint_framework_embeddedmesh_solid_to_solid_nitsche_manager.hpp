@@ -43,6 +43,65 @@ namespace Constraints::EmbeddedMesh
 {
   class SolidInteractionPair;
 
+  /**
+   * \brief Manager for coupling embedded meshes with the Nitsche method.
+   *
+   * This class builds the global maps of the DOFs involved in the embedded mesh coupling, i.e.,
+   * the DOFs of the boundary layer \f$\mathcal{L}\f$ (the parent elements of the interface
+   * elements) and of the cut background elements \f$\mathcal{B}\f$. The coupling contributions
+   * are evaluated by each interface-background element pair and assembled here.
+   *
+   * In an embedded mesh setting, continuity across the interface \f$\Gamma_{*}\f$ (in the
+   * reference configuration) can be enforced with the coupling potential
+   * \f[
+   *   \mathit{\Pi}_{Coupling}
+   *     = \int_{\Gamma_{*}} \boldsymbol{\lambda}_{*} \cdot
+   *       \left( \mathbf{u}^{(\mathcal{L})} - \mathbf{u}^{(\mathcal{B})} \right) \mathrm{d}A_0
+   *     = \int_{\Gamma_{*}} \boldsymbol{\lambda}_{*} \cdot [[\mathbf{u}]] \, \mathrm{d}A_0,
+   * \f]
+   * where \f$\boldsymbol{\lambda}_{*}\f$ is an unknown interface traction and
+   * \f$[[\mathbf{u}]] = \mathbf{u}^{(\mathcal{L})} - \mathbf{u}^{(\mathcal{B})}\f$ is the
+   * displacement gap between the boundary layer and the background.
+   *
+   * In the Nitsche method, \f$\boldsymbol{\lambda}_{*}\f$ is approximated by the averaged
+   * traction on \f$\Gamma_{*}\f$ plus a penalty term, which vanishes for
+   * \f$[[\mathbf{u}]] = \mathbf{0}\f$ and therefore keeps the method consistent:
+   * \f[
+   *   \boldsymbol{\lambda}_{*} \approx
+   *     -\langle \mathbf{P} \rangle \cdot \mathbf{N}^{(\mathcal{L})}
+   *     + \frac{\beta}{2} \, [[\mathbf{u}]],
+   *   \qquad
+   *   \langle \mathbf{P} \rangle
+   *     = \gamma \, \mathbf{P}^{(\mathcal{L})} + (1 - \gamma) \, \mathbf{P}^{(\mathcal{B})}.
+   * \f]
+   * Here, \f$\mathbf{P}^{(\mathcal{L})}\f$ and \f$\mathbf{P}^{(\mathcal{B})}\f$ are the first
+   * Piola-Kirchhoff stresses of the boundary layer and the background,
+   * \f$\mathbf{N}^{(\mathcal{L})}\f$ is the outward unit normal of the boundary layer on
+   * \f$\Gamma_{*}\f$ in the reference configuration, \f$\gamma \in [0, 1]\f$ is the average weight
+   * (input parameter NITSCHE_WEIGHTING_PARAM) and \f$\beta\f$ is the stabilization parameter
+   * (input parameter NITSCHE_STABILIZATION_PARAM).
+   *
+   * With this, the coupling potential of the Nitsche method reads
+   * \f[
+   *   \mathit{\Pi}_{Nitsche} = \int_{\Gamma_{*}}
+   *     \left( -\langle \mathbf{P} \rangle \cdot \mathbf{N}^{(\mathcal{L})}
+   *       + \frac{\beta}{2} \, [[\mathbf{u}]] \right) \cdot [[\mathbf{u}]] \, \mathrm{d}A_0.
+   * \f]
+   *
+   * The first Piola-Kirchhoff stress \f$\mathbf{P}^{(\mathcal{L})}\f$ requires the full 3D
+   * displacement gradient on \f$\Gamma_{*}\f$. The interface (face) element only provides the
+   * derivatives within the interface, therefore \f$\mathbf{P}^{(\mathcal{L})}\f$ is evaluated in
+   * the parent element of the interface element in the boundary layer \f$\mathcal{L}\f$. Hence,
+   * \f$\mathbf{P}^{(\mathcal{L})}\f$ depends on the displacements of all nodes of the parent
+   * element, and the global_stress_* matrices are built with the DOFs of the parent elements. The
+   * penalty term only depends on the displacements on \f$\Gamma_{*}\f$, so the global_penalty_*
+   * matrices only use the DOFs of the interface elements.
+   *
+   * The contributions from the stress terms are stored in the global_stress_* matrices and in
+   * global_stress_constraint_. The contributions from the penalty term are stored in the
+   * global_penalty_* matrices and in global_penalty_constraint_. The penalty contributions are
+   * scaled with \f$\beta\f$ in scale_penalty_contributions().
+   */
   class SolidToSolidNitscheManager : public SolidToSolidCouplingManager
   {
    public:
@@ -151,21 +210,23 @@ namespace Constraints::EmbeddedMesh
     //! Global contributions of the penalty term associated with both interface and background DOFs
     std::shared_ptr<Core::LinAlg::SparseMatrix> global_penalty_interface_background_ = nullptr;
 
-    //! Global contributions of the Nitsche method associated with the parent of the interface DOFs
-    std::shared_ptr<Core::LinAlg::SparseMatrix> global_nitsche_parent_ = nullptr;
+    //! Global contributions related to the stresses. These are related to the DOFs of the parent
+    //! elements.
+    std::shared_ptr<Core::LinAlg::SparseMatrix> global_stress_parent_ = nullptr;
 
-    //! Global contributions of the Nitsche method associated with the background DOFs
-    std::shared_ptr<Core::LinAlg::SparseMatrix> global_nitsche_background_ = nullptr;
+    //! Global contributions related to the stresses. These are related to the DOFs of the
+    //! background elements.
+    std::shared_ptr<Core::LinAlg::SparseMatrix> global_stress_background_ = nullptr;
 
-    //! Global contributions of the Nitsche method associated with both the parent of the interface
-    //! and background DOFs
-    std::shared_ptr<Core::LinAlg::SparseMatrix> global_nitsche_parent_background_ = nullptr;
+    //! Global contributions related to the stresses. These are related to the DOFs of the parent
+    //! and background elements.
+    std::shared_ptr<Core::LinAlg::SparseMatrix> global_stress_parent_background_ = nullptr;
 
     //! Global penalty constraint vector.
     std::shared_ptr<Core::LinAlg::FEVector<double>> global_penalty_constraint_ = nullptr;
 
     //! Global Nitsche constraint vector.
-    std::shared_ptr<Core::LinAlg::FEVector<double>> global_nitsche_constraint_ = nullptr;
+    std::shared_ptr<Core::LinAlg::FEVector<double>> global_stress_constraint_ = nullptr;
   };
 
 }  // namespace Constraints::EmbeddedMesh

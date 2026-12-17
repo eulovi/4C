@@ -55,18 +55,18 @@ void Constraints::EmbeddedMesh::SolidToSolidNitscheManager::setup(
       std::make_shared<Core::LinAlg::SparseMatrix>(*interface_and_background_dof_rowmap_, 100, true,
           true, Core::LinAlg::SparseMatrix::FE_MATRIX);
 
-  // Create the global coupling matrices related to the Nitsche stress contributions.
-  global_nitsche_parent_ = std::make_shared<Core::LinAlg::SparseMatrix>(
+  // Create the global coupling matrices related to the cstress ontributions.
+  global_stress_parent_ = std::make_shared<Core::LinAlg::SparseMatrix>(
       *parent_dof_rowmap_, 100, true, true, Core::LinAlg::SparseMatrix::FE_MATRIX);
-  global_nitsche_background_ = std::make_shared<Core::LinAlg::SparseMatrix>(
+  global_stress_background_ = std::make_shared<Core::LinAlg::SparseMatrix>(
       *background_dof_rowmap_, 100, true, true, Core::LinAlg::SparseMatrix::FE_MATRIX);
-  global_nitsche_parent_background_ = std::make_shared<Core::LinAlg::SparseMatrix>(
+  global_stress_parent_background_ = std::make_shared<Core::LinAlg::SparseMatrix>(
       *parent_and_background_dof_rowmap_, 100, true, true, Core::LinAlg::SparseMatrix::FE_MATRIX);
 
   // Create the global constraint contributions to the force.
   global_penalty_constraint_ =
       std::make_shared<Core::LinAlg::FEVector<double>>(*interface_and_background_dof_rowmap_);
-  global_nitsche_constraint_ =
+  global_stress_constraint_ =
       std::make_shared<Core::LinAlg::FEVector<double>>(*parent_and_background_dof_rowmap_);
 
   // Set flag for successful setup.
@@ -148,25 +148,25 @@ void Constraints::EmbeddedMesh::SolidToSolidNitscheManager::evaluate_global_coup
   global_penalty_background_->put_scalar(0.);
   global_penalty_interface_background_->put_scalar(0.);
 
-  global_nitsche_parent_->put_scalar(0.);
-  global_nitsche_background_->put_scalar(0.);
-  global_nitsche_parent_background_->put_scalar(0.);
+  global_stress_parent_->put_scalar(0.);
+  global_stress_background_->put_scalar(0.);
+  global_stress_parent_background_->put_scalar(0.);
 
   global_penalty_constraint_->put_scalar(0.);
-  global_nitsche_constraint_->put_scalar(0.);
+  global_stress_constraint_->put_scalar(0.);
 
   std::map<std::string, std::shared_ptr<Core::LinAlg::SparseMatrix>> global_matrices = {
       {"global_penalty_interface", global_penalty_interface_},
       {"global_penalty_background", global_penalty_background_},
       {"global_penalty_interface_background", global_penalty_interface_background_},
-      {"global_nitsche_parent", global_nitsche_parent_},
-      {"global_nitsche_background", global_nitsche_background_},
-      {"global_nitsche_parent_background", global_nitsche_parent_background_},
+      {"global_stress_parent", global_stress_parent_},
+      {"global_stress_background", global_stress_background_},
+      {"global_stress_parent_background", global_stress_parent_background_},
   };
 
   std::map<std::string, std::shared_ptr<Core::LinAlg::FEVector<double>>> global_vectors = {
       {"global_penalty_constraint", global_penalty_constraint_},
-      {"global_nitsche_constraint", global_nitsche_constraint_},
+      {"global_stress_constraint", global_stress_constraint_},
   };
 
   for (auto& elepairptr : embedded_mesh_solid_pairs_)
@@ -181,14 +181,14 @@ void Constraints::EmbeddedMesh::SolidToSolidNitscheManager::evaluate_global_coup
   global_penalty_interface_background_->complete(
       *interface_and_background_dof_rowmap_, *interface_and_background_dof_rowmap_);
 
-  global_nitsche_parent_->complete(*parent_dof_rowmap_, *parent_dof_rowmap_);
-  global_nitsche_background_->complete(*background_dof_rowmap_, *background_dof_rowmap_);
-  global_nitsche_parent_background_->complete(
+  global_stress_parent_->complete(*parent_dof_rowmap_, *parent_dof_rowmap_);
+  global_stress_background_->complete(*background_dof_rowmap_, *background_dof_rowmap_);
+  global_stress_parent_background_->complete(
       *parent_and_background_dof_rowmap_, *parent_and_background_dof_rowmap_);
 
   // Complete the global vector.
   global_penalty_constraint_->complete();
-  global_nitsche_constraint_->complete();
+  global_stress_constraint_->complete();
 
   // Scale the global penalty contributions before assembling into the final Nitsche formulation
   scale_penalty_contributions();
@@ -225,10 +225,10 @@ void Constraints::EmbeddedMesh::SolidToSolidNitscheManager::
     stiff->add(*global_penalty_interface_background_, false, 1.0, 1.0);
     stiff->add(*global_penalty_interface_background_, true, 1.0, 1.0);
 
-    stiff->add(*global_nitsche_parent_, false, 1.0, 1.0);
-    stiff->add(*global_nitsche_background_, false, 1.0, 1.0);
-    stiff->add(*global_nitsche_parent_background_, false, 1.0, 1.0);
-    stiff->add(*global_nitsche_parent_background_, true, 1.0, 1.0);
+    stiff->add(*global_stress_parent_, false, 1.0, 1.0);
+    stiff->add(*global_stress_background_, false, 1.0, 1.0);
+    stiff->add(*global_stress_parent_background_, false, 1.0, 1.0);
+    stiff->add(*global_stress_parent_background_, true, 1.0, 1.0);
   }
 
   if (force != nullptr)
@@ -241,12 +241,12 @@ void Constraints::EmbeddedMesh::SolidToSolidNitscheManager::
     Core::LinAlg::Vector<double> global_penalty_temp(*discret_->dof_row_map());
     Core::LinAlg::export_to(*global_penalty_constraint_, global_penalty_temp);
 
-    Core::LinAlg::Vector<double> global_nitsche_temp(*discret_->dof_row_map());
-    Core::LinAlg::export_to(*global_nitsche_constraint_, global_nitsche_temp);
+    Core::LinAlg::Vector<double> global_stress_temp(*discret_->dof_row_map());
+    Core::LinAlg::export_to(*global_stress_constraint_, global_stress_temp);
 
     // Add force contributions to global vector.
     force->update(rhs_factor, global_penalty_temp, 1.0);
-    force->update(rhs_factor, global_nitsche_temp, 1.0);
+    force->update(rhs_factor, global_stress_temp, 1.0);
   }
 }
 

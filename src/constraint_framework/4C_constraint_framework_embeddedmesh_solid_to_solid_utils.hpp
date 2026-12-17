@@ -187,11 +187,11 @@ namespace Constraints::EmbeddedMesh
       const Core::FE::Discretization& discret, Core::LinAlg::SparseMatrix& global_penalty_interface,
       Core::LinAlg::SparseMatrix& global_penalty_background,
       Core::LinAlg::SparseMatrix& global_penalty_interface_background,
-      Core::LinAlg::SparseMatrix& global_nitsche_parent,
-      Core::LinAlg::SparseMatrix& global_nitsche_background,
-      Core::LinAlg::SparseMatrix& global_nitsche_parent_background,
+      Core::LinAlg::SparseMatrix& global_stress_parent,
+      Core::LinAlg::SparseMatrix& global_stress_background,
+      Core::LinAlg::SparseMatrix& global_stress_parent_background,
       Core::LinAlg::FEVector<double>& global_penalty_constraint,
-      Core::LinAlg::FEVector<double>& global_nitsche_constraint,
+      Core::LinAlg::FEVector<double>& global_stress_constraint,
       const Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&
           local_stiffness_penalty_interface,
       const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&

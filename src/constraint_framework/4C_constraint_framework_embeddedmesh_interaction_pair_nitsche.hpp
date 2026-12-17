@@ -79,14 +79,14 @@ namespace Constraints::EmbeddedMesh
      * background DOFs.
      * @param global_penalty_interface_background (in/out) Penalty constraint equations derived
      * w.r.t the background and interface DOFs.
-     * @param global_nitsche_parent (in/out) Nitsche constraint equations derived w.r.t the DOFs
-     * related to the interface's parent element.
-     * @param global_nitsche_background (in/out) Nitsche constraint equations derived w.r.t the
-     * background DOFs.
-     * @param global_nitsche_parent_background (in/out) Nitsche constraint equations derived w.r.t
-     * the parent and background DOFs.
+     * @param global_stress_parent (in/out) Constraint equations related to stresses. These are
+     * derived w.r.t the DOFs related to the interface's parent element.
+     * @param global_stress_background (in/out) Constraint equations related to stresses. These are
+     * derived w.r.t the background DOFs.
+     * @param global_stress_parent_background (in/out) Constraint equations related to stresses.
+     * These are derived w.r.t. the parent and background DOFs.
      * @param global_penalty_constraint (in/out) Penalty constraint vector.
-     * @param global_nitsche_constraint (in/out) Nitsche scaling matrix.
+     * @param global_stress_constraint (in/out) Nitsche scaling matrix.
      * @param nitsche_average_weight_param (in/out) Average weight parameter for coupling with the
      * Nitsche method
      */
@@ -94,11 +94,11 @@ namespace Constraints::EmbeddedMesh
         Core::LinAlg::SparseMatrix& global_penalty_interface,
         Core::LinAlg::SparseMatrix& global_penalty_background,
         Core::LinAlg::SparseMatrix& global_penalty_interface_background,
-        Core::LinAlg::SparseMatrix& global_nitsche_parent,
-        Core::LinAlg::SparseMatrix& global_nitsche_background,
-        Core::LinAlg::SparseMatrix& global_nitsche_parent_background,
+        Core::LinAlg::SparseMatrix& global_stress_parent,
+        Core::LinAlg::SparseMatrix& global_stress_background,
+        Core::LinAlg::SparseMatrix& global_stress_parent_background,
         Core::LinAlg::FEVector<double>& global_penalty_constraint,
-        Core::LinAlg::FEVector<double>& global_nitsche_constraint);
+        Core::LinAlg::FEVector<double>& global_stress_constraint);
 
     /**
      * \brief Update the current displacement of the interface and background elements

@@ -169,11 +169,10 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
       *global_matrices.at("global_penalty_interface"),
       *global_matrices.at("global_penalty_background"),
       *global_matrices.at("global_penalty_interface_background"),
-      *global_matrices.at("global_nitsche_parent"),
-      *global_matrices.at("global_nitsche_background"),
-      *global_matrices.at("global_nitsche_parent_background"),
+      *global_matrices.at("global_stress_parent"), *global_matrices.at("global_stress_background"),
+      *global_matrices.at("global_stress_parent_background"),
       *global_vectors.at("global_penalty_constraint"),
-      *global_vectors.at("global_nitsche_constraint"));
+      *global_vectors.at("global_stress_constraint"));
 }
 
 template <typename Interface, typename ParentInterface, typename Background>
@@ -183,11 +182,11 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     Core::LinAlg::SparseMatrix& global_penalty_interface,
     Core::LinAlg::SparseMatrix& global_penalty_background,
     Core::LinAlg::SparseMatrix& global_penalty_interface_background,
-    Core::LinAlg::SparseMatrix& global_nitsche_parent,
-    Core::LinAlg::SparseMatrix& global_nitsche_background,
-    Core::LinAlg::SparseMatrix& global_nitsche_parent_background,
+    Core::LinAlg::SparseMatrix& global_stress_parent,
+    Core::LinAlg::SparseMatrix& global_stress_background,
+    Core::LinAlg::SparseMatrix& global_stress_parent_background,
     Core::LinAlg::FEVector<double>& global_penalty_constraint,
-    Core::LinAlg::FEVector<double>& global_nitsche_constraint)
+    Core::LinAlg::FEVector<double>& global_stress_constraint)
 {
   // Initialize variables for local penalty contributions.
   Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>
@@ -222,8 +221,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
   // Assemble into global matrices.
   assemble_local_nitsche_contributions<Interface, ParentInterface, Background>(this, discret,
       global_penalty_interface, global_penalty_background, global_penalty_interface_background,
-      global_nitsche_parent, global_nitsche_background, global_nitsche_parent_background,
-      global_penalty_constraint, global_nitsche_constraint, local_stiffness_penalty_interface,
+      global_stress_parent, global_stress_background, global_stress_parent_background,
+      global_penalty_constraint, global_stress_constraint, local_stiffness_penalty_interface,
       local_stiffness_penalty_background, local_stiffness_penalty_interface_background,
       local_stiffness_nitsche_parent_interface, local_stiffness_nitsche_background,
       local_stiffness_nitsche_parent_background, local_constraint_penalty,
