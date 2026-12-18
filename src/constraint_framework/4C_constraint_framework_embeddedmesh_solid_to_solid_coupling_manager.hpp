@@ -163,6 +163,7 @@ namespace Constraints::EmbeddedMesh
 
     std::shared_ptr<Core::IO::VisualizationManager> visualization_manager_;
 
+    // Information of the background and its related interface elements
     std::vector<BackgroundInterfaceInfo> info_background_interface_elements_;
   };
 }  // namespace Constraints::EmbeddedMesh

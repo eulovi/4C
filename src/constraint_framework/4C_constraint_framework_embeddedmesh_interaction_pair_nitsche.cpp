@@ -171,8 +171,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
       *global_matrices.at("global_penalty_interface_background"),
       *global_matrices.at("global_stress_parent"), *global_matrices.at("global_stress_background"),
       *global_matrices.at("global_stress_parent_background"),
-      *global_vectors.at("global_penalty_constraint"),
-      *global_vectors.at("global_stress_constraint"));
+      *global_vectors.at("global_constraint_penalty"),
+      *global_vectors.at("global_constraint_stress"));
 }
 
 template <typename Interface, typename ParentInterface, typename Background>
@@ -185,48 +185,45 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
     Core::LinAlg::SparseMatrix& global_stress_parent,
     Core::LinAlg::SparseMatrix& global_stress_background,
     Core::LinAlg::SparseMatrix& global_stress_parent_background,
-    Core::LinAlg::FEVector<double>& global_penalty_constraint,
-    Core::LinAlg::FEVector<double>& global_stress_constraint)
+    Core::LinAlg::FEVector<double>& global_constraint_penalty,
+    Core::LinAlg::FEVector<double>& global_constraint_stress)
 {
   // Initialize variables for local penalty contributions.
-  Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>
-      local_stiffness_penalty_interface(Core::LinAlg::Initialization::uninitialized);
-  Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>
-      local_stiffness_penalty_background(Core::LinAlg::Initialization::uninitialized);
+  Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double> local_penalty_interface(
+      Core::LinAlg::Initialization::uninitialized);
+  Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double> local_penalty_background(
+      Core::LinAlg::Initialization::uninitialized);
   Core::LinAlg::Matrix<Interface::n_dof_, Background::n_dof_, double>
-      local_stiffness_penalty_interface_background(Core::LinAlg::Initialization::uninitialized);
+      local_penalty_interface_background(Core::LinAlg::Initialization::uninitialized);
   Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double> local_constraint_penalty(
       Core::LinAlg::Initialization::uninitialized);
 
   // Initialize variables for local stress contributions.
   Core::LinAlg::Matrix<ParentInterface::n_dof_, ParentInterface::n_dof_, double>
       local_stiffness_nitsche_parent_interface(Core::LinAlg::Initialization::uninitialized);
-  Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>
-      local_stiffness_nitsche_background(Core::LinAlg::Initialization::uninitialized);
+  Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double> local_stress_background(
+      Core::LinAlg::Initialization::uninitialized);
   Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>
-      local_stiffness_nitsche_parent_background(Core::LinAlg::Initialization::uninitialized);
+      local_stress_parent_background(Core::LinAlg::Initialization::uninitialized);
   Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>
-      local_constraint_nitsche(Core::LinAlg::Initialization::uninitialized);
+      local_constraint_stress(Core::LinAlg::Initialization::uninitialized);
 
   // Evaluate the local penalty contributions of Nitsche method
-  evaluate_penalty_contributions_nitsche(local_stiffness_penalty_interface,
-      local_stiffness_penalty_background, local_stiffness_penalty_interface_background,
-      local_constraint_penalty);
+  evaluate_penalty_contributions_nitsche(local_penalty_interface, local_penalty_background,
+      local_penalty_interface_background, local_constraint_penalty);
 
   // Evaluate stress contributions of Nitsche method
   evaluate_stress_contributions_nitsche(discret, local_stiffness_nitsche_parent_interface,
-      local_stiffness_nitsche_background, local_stiffness_nitsche_parent_background,
-      local_constraint_nitsche);
+      local_stress_background, local_stress_parent_background, local_constraint_stress);
 
   // Assemble into global matrices.
   assemble_local_nitsche_contributions<Interface, ParentInterface, Background>(this, discret,
       global_penalty_interface, global_penalty_background, global_penalty_interface_background,
       global_stress_parent, global_stress_background, global_stress_parent_background,
-      global_penalty_constraint, global_stress_constraint, local_stiffness_penalty_interface,
-      local_stiffness_penalty_background, local_stiffness_penalty_interface_background,
-      local_stiffness_nitsche_parent_interface, local_stiffness_nitsche_background,
-      local_stiffness_nitsche_parent_background, local_constraint_penalty,
-      local_constraint_nitsche);
+      global_constraint_penalty, global_constraint_stress, local_penalty_interface,
+      local_penalty_background, local_penalty_interface_background,
+      local_stiffness_nitsche_parent_interface, local_stress_background,
+      local_stress_parent_background, local_constraint_penalty, local_constraint_stress);
 }
 
 
@@ -270,11 +267,24 @@ struct QuantitiesDomainEvaluatedAtXi
 };
 
 
+/**
+ * \brief Derivatives of kinematic and stress quantities w.r.t. one displacement DOF
+ * \f$d_{a}\f$ (direction \f$a\f$), evaluated at a point in the element.
+ *
+ * They are needed for the variation of the first Piola-Kirchhoff stress,
+ * \f$\partial \mathbf{P} / \partial d_{a}\f$, and for its linearization in
+ * evaluate_lin_variation_first_pk().
+ */
 template <Core::FE::CellType celltype>
 struct LinearizationDependencies
 {
+  //! Derivative of the deformation gradient w.r.t. one displacement DOF
+  //! \f$\partial \mathbf{F} / \partial d_{a} = \mathbf{e}_a \otimes \nabla_{\mathbf{X}} N\f$
   Core::LinAlg::Matrix<Core::FE::dim<celltype>, Core::FE::dim<celltype>> d_defgrad_;
 
+  //! Derivative of the second Piola-Kirchhoff stress w.r.t. one displacement DOF
+  //! For a St. Venant Kirchoff material, this is done by
+  //! \f$\partial \mathbf{S} / \partial d_{a} = \mathbb{C} : \partial \mathbf{E} / \partial d_{a}\f$
   Core::LinAlg::Matrix<3, 3> d_pk2_;
 };
 
@@ -537,13 +547,12 @@ template <typename Interface, typename ParentInterface, typename Background>
 void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface, ParentInterface,
     Background>::evaluate_stress_contributions_nitsche(const Core::FE::Discretization& discret,
     Core::LinAlg::Matrix<ParentInterface::n_dof_, ParentInterface::n_dof_, double>&
-        local_stiffness_nitsche_parent,
-    Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
-        local_stiffness_nitsche_background,
+        local_stress_parent,
+    Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>& local_stress_background,
     Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>&
-        local_stiffness_nitsche_parent_background,
+        local_stress_parent_background,
     Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>&
-        local_constraint_nitsche)
+        local_constraint_stress)
 {
   // The following calculations are meant for 3D elements, therefore check the dimension of the
   // interface's parent element and the background element.
@@ -551,10 +560,10 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
       "The following implementation is only for 3d elements.");
 
   // Initialize the local stress matrices.
-  local_stiffness_nitsche_parent.put_scalar(0.0);
-  local_stiffness_nitsche_background.put_scalar(0.0);
-  local_stiffness_nitsche_parent_background.put_scalar(0.0);
-  local_constraint_nitsche.put_scalar(0.0);
+  local_stress_parent.put_scalar(0.0);
+  local_stress_background.put_scalar(0.0);
+  local_stress_parent_background.put_scalar(0.0);
+  local_constraint_stress.put_scalar(0.0);
 
   // Initialize variables for shape function values.
   Core::LinAlg::Matrix<1, Interface::n_nodes_, double> N_interface(
@@ -745,8 +754,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
           }
         }
       }
-    local_stiffness_nitsche_parent.update(1.0, d_pk1_parent_disp_interface, 1.0);
-    local_stiffness_nitsche_parent.update_t(1.0, d_pk1_parent_disp_interface, 1.0);
+    local_stress_parent.update(1.0, d_pk1_parent_disp_interface, 1.0);
+    local_stress_parent.update_t(1.0, d_pk1_parent_disp_interface, 1.0);
 
 
     for (unsigned int i_parent_node = 0; i_parent_node < ParentInterface::n_nodes_; i_parent_node++)
@@ -768,7 +777,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
             Core::LinAlg::Matrix<3, 1> traction_lin_var_pk1(Core::LinAlg::Initialization::zero);
             traction_lin_var_pk1.multiply(lin_d_pk1, unit_normal_interface);
 
-            local_stiffness_nitsche_parent(i_parent_node * 3 + i_dir, j_parent_node * 3 + j_dir) -=
+            local_stress_parent(i_parent_node * 3 + i_dir, j_parent_node * 3 + j_dir) -=
                 (traction_lin_var_pk1(0) * gap_at_xi(0) + traction_lin_var_pk1(1) * gap_at_xi(1) +
                     traction_lin_var_pk1(2) * gap_at_xi(2)) *
                 params_.nitsche_average_weight_param_ * weight * determinant_interface;
@@ -790,7 +799,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
             j_background_node++)
           for (unsigned int j_dir = 0; j_dir < 3; j_dir++)
           {
-            local_stiffness_nitsche_parent_background(
+            local_stress_parent_background(
                 i_parent_node * 3 + i_dir, j_background_node * 3 + j_dir) +=
                 traction_d_pk1_i_parent(j_dir) * N_background(j_background_node) *
                 params_.nitsche_average_weight_param_ * weight * determinant_interface;
@@ -811,8 +820,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
 
           for (unsigned int i_dir = 0; i_dir < 3; i_dir++)
           {
-            local_stiffness_nitsche_parent_background(
-                nodes_interface_locations[i_interface_node] * 3 + i_dir,
+            local_stress_parent_background(nodes_interface_locations[i_interface_node] * 3 + i_dir,
                 j_background_node * 3 + j_dir) -=
                 N_interface(i_interface_node) * traction_d_pk1_j_background(i_dir) *
                 (1.0 - params_.nitsche_average_weight_param_) * weight * determinant_interface;
@@ -845,8 +853,8 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
           }
         }
       }
-    local_stiffness_nitsche_background.update(1.0, d_pk1_background_disp_background, 1.0);
-    local_stiffness_nitsche_background.update_t(1.0, d_pk1_background_disp_background, 1.0);
+    local_stress_background.update(1.0, d_pk1_background_disp_background, 1.0);
+    local_stress_background.update_t(1.0, d_pk1_background_disp_background, 1.0);
 
     for (unsigned int i_background_node = 0; i_background_node < Background::n_nodes_;
         i_background_node++)
@@ -868,8 +876,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
             Core::LinAlg::Matrix<3, 1> traction_lin_d_pk1(Core::LinAlg::Initialization::zero);
             traction_lin_d_pk1.multiply(lin_d_pk1, unit_normal_interface);
 
-            local_stiffness_nitsche_background(
-                i_background_node * 3 + i_dir, j_background_node * 3 + j_dir) -=
+            local_stress_background(i_background_node * 3 + i_dir, j_background_node * 3 + j_dir) -=
                 (traction_lin_d_pk1(0) * gap_at_xi(0) + traction_lin_d_pk1(1) * gap_at_xi(1) +
                     traction_lin_d_pk1(2) * gap_at_xi(2)) *
                 (1.0 - params_.nitsche_average_weight_param_) * weight * determinant_interface;
@@ -887,7 +894,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
         Core::LinAlg::Matrix<3, 1> d_traction_i_parent(Core::LinAlg::Initialization::zero);
         d_traction_i_parent.multiply(d_pk1_i_parent, unit_normal_interface);
 
-        local_constraint_nitsche(i_parent_node * 3 + i_dir) -=
+        local_constraint_stress(i_parent_node * 3 + i_dir) -=
             (d_traction_i_parent(0) * gap_at_xi(0) + d_traction_i_parent(1) * gap_at_xi(1) +
                 d_traction_i_parent(2) * gap_at_xi(2)) *
             params_.nitsche_average_weight_param_ * weight * determinant_interface;
@@ -903,7 +910,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
         Core::LinAlg::Matrix<3, 1> d_traction_i_background(Core::LinAlg::Initialization::zero);
         d_traction_i_background.multiply(d_pk1_i_background, unit_normal_interface);
 
-        local_constraint_nitsche(ParentInterface::n_dof_ + i_background_node * 3 + i_dir) -=
+        local_constraint_stress(ParentInterface::n_dof_ + i_background_node * 3 + i_dir) -=
             (d_traction_i_background(0) * gap_at_xi(0) + d_traction_i_background(1) * gap_at_xi(1) +
                 d_traction_i_background(2) * gap_at_xi(2)) *
             (1.0 - params_.nitsche_average_weight_param_) * weight * determinant_interface;
@@ -913,7 +920,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
         i_interface_node++)
       for (unsigned int i_dir = 0; i_dir < 3; i_dir++)
       {
-        local_constraint_nitsche(nodes_interface_locations[i_interface_node] * 3 + i_dir) -=
+        local_constraint_stress(nodes_interface_locations[i_interface_node] * 3 + i_dir) -=
             traction_pk1_weighted(i_dir) * N_interface(i_interface_node) * weight *
             determinant_interface;
       }
@@ -922,7 +929,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
         i_background_node++)
       for (unsigned int i_dir = 0; i_dir < 3; i_dir++)
       {
-        local_constraint_nitsche(ParentInterface::n_dof_ + i_background_node * 3 + i_dir) +=
+        local_constraint_stress(ParentInterface::n_dof_ + i_background_node * 3 + i_dir) +=
             traction_pk1_weighted(i_dir) * N_background(i_background_node) * weight *
             determinant_interface;
       }
@@ -933,18 +940,18 @@ template <typename Interface, typename ParentInterface, typename Background>
 void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface, ParentInterface,
     Background>::evaluate_penalty_contributions_nitsche(Core::LinAlg::Matrix<Interface::n_dof_,
                                                             Interface::n_dof_, double>&
-                                                            local_stiffness_penalty_interface,
-    Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
-        local_stiffness_penalty_background,
+                                                            local_penalty_interface,
+    Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>& local_penalty_background,
     Core::LinAlg::Matrix<Interface::n_dof_, Background::n_dof_, double>&
-        local_stiffness_penalty_interface_background,
-    Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>& local_constraint)
+        local_penalty_interface_background,
+    Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>&
+        local_constraint_penalty)
 {
   // Initialize the local penalty matrices.
-  local_stiffness_penalty_interface.put_scalar(0.0);
-  local_stiffness_penalty_background.put_scalar(0.0);
-  local_stiffness_penalty_interface_background.put_scalar(0.0);
-  local_constraint.put_scalar(0.0);
+  local_penalty_interface.put_scalar(0.0);
+  local_penalty_background.put_scalar(0.0);
+  local_penalty_interface_background.put_scalar(0.0);
+  local_constraint_penalty.put_scalar(0.0);
 
   // Initialize variables for shape function values.
   Core::LinAlg::Matrix<1, Interface::n_nodes_ * Interface::n_val_, double> N_interface(
@@ -979,7 +986,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
           for (unsigned int j_interface_val = 0; j_interface_val < Interface::n_val_;
               j_interface_val++)
             for (unsigned int i_dim = 0; i_dim < 3; i_dim++)
-              local_stiffness_penalty_interface(
+              local_penalty_interface(
                   i_interface_node * Interface::n_val_ * 3 + i_interface_val * 3 + i_dim,
                   j_interface_node * Interface::n_val_ * 3 + j_interface_val * 3 + i_dim) +=
                   N_interface(i_interface_node * Interface::n_val_ + i_interface_val) *
@@ -992,7 +999,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
         for (unsigned int j_solid_node = 0; j_solid_node < Background::n_nodes_; j_solid_node++)
           for (unsigned int j_solid_val = 0; j_solid_val < Background::n_val_; j_solid_val++)
             for (unsigned int i_dim = 0; i_dim < 3; i_dim++)
-              local_stiffness_penalty_background(
+              local_penalty_background(
                   i_solid_node * Background::n_val_ * 3 + i_solid_val * 3 + i_dim,
                   j_solid_node * Background::n_val_ * 3 + j_solid_val * 3 + i_dim) +=
                   N_background(i_solid_node * Background::n_val_ + i_solid_val) *
@@ -1006,7 +1013,7 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
         for (unsigned int i_solid_node = 0; i_solid_node < Background::n_nodes_; i_solid_node++)
           for (unsigned int i_solid_val = 0; i_solid_val < Background::n_val_; i_solid_val++)
             for (unsigned int i_dim = 0; i_dim < 3; i_dim++)
-              local_stiffness_penalty_interface_background(
+              local_penalty_interface_background(
                   i_interface_node * Interface::n_val_ * 3 + i_interface_val * 3 + i_dim,
                   i_solid_node * Background::n_val_ * 3 + i_solid_val * 3 + i_dim) +=
                   N_interface(i_interface_node * Interface::n_val_ + i_interface_val) *
@@ -1018,23 +1025,23 @@ void Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface
   for (unsigned int i_interface = 0; i_interface < Interface::n_dof_; i_interface++)
   {
     for (unsigned int j_interface = 0; j_interface < Interface::n_dof_; j_interface++)
-      local_constraint(i_interface) += local_stiffness_penalty_interface(i_interface, j_interface) *
-                                       this->ele1dis_.element_position_(j_interface);
+      local_constraint_penalty(i_interface) += local_penalty_interface(i_interface, j_interface) *
+                                               this->ele1dis_.element_position_(j_interface);
     for (unsigned int i_background = 0; i_background < Background::n_dof_; i_background++)
-      local_constraint(i_interface) -=
-          local_stiffness_penalty_interface_background(i_interface, i_background) *
+      local_constraint_penalty(i_interface) -=
+          local_penalty_interface_background(i_interface, i_background) *
           this->ele2dis_.element_position_(i_background);
   }
 
   for (unsigned int i_background = 0; i_background < Background::n_dof_; i_background++)
   {
     for (unsigned int j_background = 0; j_background < Background::n_dof_; j_background++)
-      local_constraint(Interface::n_dof_ + i_background) +=
-          local_stiffness_penalty_background(i_background, j_background) *
+      local_constraint_penalty(Interface::n_dof_ + i_background) +=
+          local_penalty_background(i_background, j_background) *
           this->ele2dis_.element_position_(j_background);
     for (unsigned int i_interface = 0; i_interface < Interface::n_dof_; i_interface++)
-      local_constraint(Interface::n_dof_ + i_background) -=
-          local_stiffness_penalty_interface_background(i_interface, i_background) *
+      local_constraint_penalty(Interface::n_dof_ + i_background) -=
+          local_penalty_interface_background(i_interface, i_background) *
           this->ele1dis_.element_position_(i_interface);
   }
 }

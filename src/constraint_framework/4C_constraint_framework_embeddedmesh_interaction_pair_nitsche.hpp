@@ -21,6 +21,15 @@ FOUR_C_NAMESPACE_OPEN
 
 namespace Constraints::EmbeddedMesh
 {
+  /**
+   * \brief Coupling pair that evaluates the coupling potential in an embedded mesh configuration
+   * using the Nitsche method. A coupling pair consists of an interface element and a background
+   * element. This implementation is done for solid (three-dimensional) elements, therefore the
+   * interface is a face element. The Nitsche method requires the evaluation of first Piola
+   * Kirchhoff stresses on the interface and background elements. The evaluation of the stresses on
+   * the interface element requires not only the deformation state of its DOFs but of the DOFs of
+   * its parent element.
+   */
   template <typename Interface, typename ParentInterface, typename Background>
   class SurfaceToBackgroundCouplingPairNitsche : public SolidInteractionPair
   {
@@ -39,6 +48,9 @@ namespace Constraints::EmbeddedMesh
      */
     ~SurfaceToBackgroundCouplingPairNitsche() override {};
 
+    /*!
+    \brief Get special visualization for a pair. This is not implemented for the Nitsche method.
+    */
     void get_pair_visualization(Core::IO::VisualizationData& visualization_data,
         std::shared_ptr<Core::LinAlg::Vector<double>> vector_to_visualize,
         const Constraints::EmbeddedMesh::SolidToSolidCouplingManager* coupling_manager,
@@ -85,10 +97,8 @@ namespace Constraints::EmbeddedMesh
      * derived w.r.t the background DOFs.
      * @param global_stress_parent_background (in/out) Constraint equations related to stresses.
      * These are derived w.r.t. the parent and background DOFs.
-     * @param global_penalty_constraint (in/out) Penalty constraint vector.
-     * @param global_stress_constraint (in/out) Nitsche scaling matrix.
-     * @param nitsche_average_weight_param (in/out) Average weight parameter for coupling with the
-     * Nitsche method
+     * @param global_constraint_penalty (in/out) Global penalty contribution to the residual vector.
+     * @param global_constraint_stress (in/out) Global stress contribution to the residual vector.
      */
     void evaluate_and_assemble_nitsche_contributions(const Core::FE::Discretization& discret,
         Core::LinAlg::SparseMatrix& global_penalty_interface,
@@ -97,8 +107,8 @@ namespace Constraints::EmbeddedMesh
         Core::LinAlg::SparseMatrix& global_stress_parent,
         Core::LinAlg::SparseMatrix& global_stress_background,
         Core::LinAlg::SparseMatrix& global_stress_parent_background,
-        Core::LinAlg::FEVector<double>& global_penalty_constraint,
-        Core::LinAlg::FEVector<double>& global_stress_constraint);
+        Core::LinAlg::FEVector<double>& global_constraint_penalty,
+        Core::LinAlg::FEVector<double>& global_constraint_stress);
 
     /**
      * \brief Update the current displacement of the interface and background elements
@@ -108,27 +118,46 @@ namespace Constraints::EmbeddedMesh
 
    private:
     /**
-     * \brief Evaluate the local penalty contributions of the Nitsche method for this coupling
+     * \brief Evaluate the local penalty-like contributions to the stiffness matrix of this coupling
      * element pair.
+     * @param local_penalty_interface (in/out) Local penalty contributions derived w.r.t the
+     * interface DOFs.
+     * @param local_penalty_background (in/out) Local penalty contributions derived w.r.t the
+     * background  DOFs.
+     * @param local_penalty_interface_background (in/out) Local penalty contributions derived w.r.t
+     * the interface and background DOFs.
+     * @param local_penalty_interface_background (in/out) Local penalty contributions to the
+     * residual.
      */
     void evaluate_penalty_contributions_nitsche(
-        Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&
-            local_stiffness_penalty_interface,
+        Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>& local_penalty_interface,
         Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
-            local_stiffness_penalty_background,
+            local_penalty_background,
         Core::LinAlg::Matrix<Interface::n_dof_, Background::n_dof_, double>&
-            local_stiffness_penalty_interface_background,
-        Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>& local_constraint);
+            local_penalty_interface_background,
+        Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>&
+            local_constraint_penalty);
 
+    /**
+     * \brief Evaluate the local stress contributions of the Nitsche method for this coupling
+     * element pair.
+     * @param local_stress_parent (in/out) Local stress contributions derived w.r.t the interface
+     * DOFs.
+     * @param local_stress_background (in/out) Local stress contributions derived w.r.t the
+     * background  DOFs.
+     * @param local_stress_parent_background (in/out) Local stress contributions derived w.r.t the
+     * interface and background DOFs.
+     * @param local_constraint_stress (in/out) Local stress contributions to the residual.
+     */
     void evaluate_stress_contributions_nitsche(const Core::FE::Discretization& discret,
         Core::LinAlg::Matrix<ParentInterface::n_dof_, ParentInterface::n_dof_, double>&
-            local_stiffness_nitsche_parent,
+            local_stress_parent,
         Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
-            local_stiffness_nitsche_background,
+            local_stress_background,
         Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>&
-            local_stiffness_nitsche_parent_background,
+            local_stress_parent_background,
         Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>&
-            local_constraint_nitsche);
+            local_constraint_stress);
 
     //! @name Visualization methods
     /**
@@ -145,7 +174,7 @@ namespace Constraints::EmbeddedMesh
         Core::IO::VisualizationData& cut_element_integration_points_visualization_data) override;
 
     /*!
-    \brief Get the Gauss points of element1_ and element2_ for the evaluation of mortar matrices.
+    \brief Get the Gauss points of element1_ and element2_ for the evaluation.
     */
     void get_projected_gauss_rule_on_interface_and_background_ele_for_visualization(
         Core::IO::VisualizationData& background_integration_points_visualization_data,

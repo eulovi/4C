@@ -165,8 +165,8 @@ void Constraints::EmbeddedMesh::SolidToSolidNitscheManager::evaluate_global_coup
   };
 
   std::map<std::string, std::shared_ptr<Core::LinAlg::FEVector<double>>> global_vectors = {
-      {"global_penalty_constraint", global_penalty_constraint_},
-      {"global_stress_constraint", global_stress_constraint_},
+      {"global_constraint_penalty", global_penalty_constraint_},
+      {"global_constraint_stress", global_stress_constraint_},
   };
 
   for (auto& elepairptr : embedded_mesh_solid_pairs_)
@@ -207,9 +207,6 @@ void Constraints::EmbeddedMesh::SolidToSolidNitscheManager::scale_penalty_contri
   global_penalty_constraint_->scale(penalty_param);
 }
 
-/**
- * here is the assemble of the contributions
- */
 void Constraints::EmbeddedMesh::SolidToSolidNitscheManager::
     add_global_force_stiffness_contributions(Solid::TimeInt::BaseDataGlobalState& data_state,
         std::shared_ptr<Core::LinAlg::SparseMatrix> stiff,

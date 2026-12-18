@@ -101,6 +101,9 @@ namespace Constraints::EmbeddedMesh
       std::vector<std::shared_ptr<Constraints::EmbeddedMesh::SolidInteractionPair>>&
           embeddedmesh_coupling_pairs);
 
+  /**
+   * \brief Get the node ids of the parent elements
+   */
   std::vector<int> get_node_ids_parent_elements(
       const std::vector<BackgroundInterfaceInfo>& info_background_interface_elements,
       const Core::FE::Discretization& discret);
@@ -173,13 +176,29 @@ namespace Constraints::EmbeddedMesh
    * @param global_penalty_background (in/out) Global penalty contributions from the background
    * solid DOFs
    * @param global_penalty_interface_background (in/out) Global penalty contributions from the
-   * interface and background DOFs multipliers
-   * @param local_stiffness_penalty_interface (in) Local penalty contributions from the interface of
+   * interface and background DOFs
+   * @param global_stress_parent (in/out) Global stress contributions from the interface's parent
+   * element DOFs
+   * @param global_stress_background (in/out) Global stress contributions from the background
+   * solid DOFs
+   * @param global_stress_parent_background (in/out) Global stress contributions from the
+   * parent and background DOFs
+   * @param global_constraint_penalty (in/out) Global penalty contribution to the residual vector
+   * @param global_constraint_stress (in/out) Global stress contribution to the residual vector
+   * @param local_penalty_interface (in) Local penalty contributions from the interface of
    * the pair.
-   * @param local_stiffness_penalty_background (in) Local penalty contributions from the background
+   * @param local_penalty_background (in) Local penalty contributions from the background
    * of the pair.
-   * @param local_stiffness_penalty_interface_background (in) Local penalty contributions from both
-   * interface and background of the pair.
+   * @param local_penalty_interface_background (in) Local stress contributions from both
+   * parent and background of the pair.
+   * @param local_stress_parent (in) Local stress contributions from the interface of
+   * the pair.
+   * @param local_stress_background (in) Local stress contributions from the background
+   * of the pair.
+   * @param local_stress_parent_background (in) Local stress contributions from both
+   * parent and background of the pair.
+   * @param local_constraint_penalty (in/out) Local penalty contribution to the residual vector
+   * @param local_constraint_stress (in/out) Local stress contribution to the residual vector
    */
   template <typename Interface, typename ParentInterface, typename Background>
   void assemble_local_nitsche_contributions(
@@ -190,24 +209,24 @@ namespace Constraints::EmbeddedMesh
       Core::LinAlg::SparseMatrix& global_stress_parent,
       Core::LinAlg::SparseMatrix& global_stress_background,
       Core::LinAlg::SparseMatrix& global_stress_parent_background,
-      Core::LinAlg::FEVector<double>& global_penalty_constraint,
-      Core::LinAlg::FEVector<double>& global_stress_constraint,
+      Core::LinAlg::FEVector<double>& global_constraint_penalty,
+      Core::LinAlg::FEVector<double>& global_constraint_stress,
       const Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&
-          local_stiffness_penalty_interface,
+          local_penalty_interface,
       const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
-          local_stiffness_penalty_background,
+          local_penalty_background,
       const Core::LinAlg::Matrix<Interface::n_dof_, Background::n_dof_, double>&
-          local_stiffness_penalty_interface_background,
+          local_penalty_interface_background,
       const Core::LinAlg::Matrix<ParentInterface::n_dof_, ParentInterface::n_dof_, double>&
-          local_stiffness_nitsche_parent,
+          local_stress_parent,
       const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
-          local_stiffness_nitsche_background,
+          local_stress_background,
       const Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>&
-          local_stiffness_nitsche_parent_background,
+          local_stress_parent_background,
       const Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>&
           local_constraint_penalty,
       const Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>&
-          local_constraint_nitsche);
+          local_constraint_stress);
 
   /**
    * \brief Map a point from the element's parametric space to the physical space

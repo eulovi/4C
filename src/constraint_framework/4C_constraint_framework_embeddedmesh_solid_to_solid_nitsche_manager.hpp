@@ -140,8 +140,7 @@ namespace Constraints::EmbeddedMesh
         std::shared_ptr<Core::LinAlg::Vector<double>> force) const override;
 
     /**
-     * \brief Scale contributions from the Nitsche method with the penalty parameter and weighting
-     * average parameter
+     * \brief Scale contributions from the Nitsche method with the penalty parameter.
      */
     void scale_penalty_contributions() const;
 
@@ -188,6 +187,7 @@ namespace Constraints::EmbeddedMesh
      */
     void set_global_maps() override;
 
+    //! Vector with the ids of the parent's nodes
     std::vector<int> parent_node_ids_;
 
     //! Row map of the solid interface DOFs.
@@ -199,6 +199,7 @@ namespace Constraints::EmbeddedMesh
     //! Row map of both interface and solid background DOFs.
     std::shared_ptr<Core::LinAlg::Map> interface_and_background_dof_rowmap_;
 
+    //! Row map of both parent and solid background DOFs.
     std::shared_ptr<Core::LinAlg::Map> parent_and_background_dof_rowmap_;
 
     //! Global contributions of the penalty term associated with the interface DOFs

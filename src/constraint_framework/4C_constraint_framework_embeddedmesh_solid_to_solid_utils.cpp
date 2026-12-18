@@ -824,24 +824,24 @@ void Constraints::EmbeddedMesh::assemble_local_nitsche_contributions(
     Core::LinAlg::SparseMatrix& global_stress_parent,
     Core::LinAlg::SparseMatrix& global_stress_background,
     Core::LinAlg::SparseMatrix& global_stress_parent_background,
-    Core::LinAlg::FEVector<double>& global_penalty_constraint,
-    Core::LinAlg::FEVector<double>& global_stress_constraint,
+    Core::LinAlg::FEVector<double>& global_constraint_penalty,
+    Core::LinAlg::FEVector<double>& global_constraint_stress,
     const Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&
-        local_stiffness_penalty_interface,
+        local_penalty_interface,
     const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
-        local_stiffness_penalty_background,
+        local_penalty_background,
     const Core::LinAlg::Matrix<Interface::n_dof_, Background::n_dof_, double>&
-        local_stiffness_penalty_interface_background,
+        local_penalty_interface_background,
     const Core::LinAlg::Matrix<ParentInterface::n_dof_, ParentInterface::n_dof_, double>&
-        local_stiffness_nitsche_parent,
+        local_stress_parent,
     const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&
-        local_stiffness_nitsche_background,
+        local_stress_background,
     const Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>&
-        local_stiffness_nitsche_parent_background,
+        local_stress_parent_background,
     const Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>&
         local_constraint_penalty,
     const Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>&
-        local_constraint_nitsche)
+        local_constraint_stress)
 {
   // Get the GIDs of the interface
   std::vector<int> interface_row;
@@ -883,15 +883,14 @@ void Constraints::EmbeddedMesh::assemble_local_nitsche_contributions(
   {
     for (unsigned int j_interface = 0; j_interface < Interface::n_dof_; ++j_interface)
     {
-      global_penalty_interface.fe_assemble(
-          local_stiffness_penalty_interface(i_interface, j_interface), interface_row[i_interface],
-          interface_row[j_interface]);
+      global_penalty_interface.fe_assemble(local_penalty_interface(i_interface, j_interface),
+          interface_row[i_interface], interface_row[j_interface]);
     }
     for (unsigned int i_background = 0; i_background < Background::n_dof_; ++i_background)
     {
       global_penalty_interface_background.fe_assemble(
-          local_stiffness_penalty_interface_background(i_interface, i_background),
-          interface_row[i_interface], background_row[i_background]);
+          local_penalty_interface_background(i_interface, i_background), interface_row[i_interface],
+          background_row[i_background]);
     }
   }
 
@@ -899,13 +898,13 @@ void Constraints::EmbeddedMesh::assemble_local_nitsche_contributions(
   {
     for (unsigned int j_parent = 0; j_parent < ParentInterface::n_dof_; ++j_parent)
     {
-      global_stress_parent.fe_assemble(local_stiffness_nitsche_parent(i_parent, j_parent),
-          parent_row[i_parent], parent_row[j_parent]);
+      global_stress_parent.fe_assemble(
+          local_stress_parent(i_parent, j_parent), parent_row[i_parent], parent_row[j_parent]);
     }
     for (unsigned int i_background = 0; i_background < Background::n_dof_; ++i_background)
     {
       global_stress_parent_background.fe_assemble(
-          local_stiffness_nitsche_parent_background(i_parent, i_background), parent_row[i_parent],
+          local_stress_parent_background(i_parent, i_background), parent_row[i_parent],
           background_row[i_background]);
     }
   }
@@ -914,20 +913,18 @@ void Constraints::EmbeddedMesh::assemble_local_nitsche_contributions(
   {
     for (unsigned int j_background = 0; j_background < Background::n_dof_; ++j_background)
     {
-      global_penalty_background.fe_assemble(
-          local_stiffness_penalty_background(i_background, j_background),
+      global_penalty_background.fe_assemble(local_penalty_background(i_background, j_background),
           background_row[i_background], background_row[j_background]);
-      global_stress_background.fe_assemble(
-          local_stiffness_nitsche_background(i_background, j_background),
+      global_stress_background.fe_assemble(local_stress_background(i_background, j_background),
           background_row[i_background], background_row[j_background]);
     }
   }
 
   // Assemble into the global force.
-  global_penalty_constraint.sum_into_global_values(Interface::n_dof_ + Background::n_dof_,
+  global_constraint_penalty.sum_into_global_values(Interface::n_dof_ + Background::n_dof_,
       interface_background_row.data(), local_constraint_penalty.data());
-  global_stress_constraint.sum_into_global_values(ParentInterface::n_dof_ + Background::n_dof_,
-      parent_background_row.data(), local_constraint_nitsche.data());
+  global_constraint_stress.sum_into_global_values(ParentInterface::n_dof_ + Background::n_dof_,
+      parent_background_row.data(), local_constraint_stress.data());
 }
 
 
@@ -1185,24 +1182,24 @@ namespace Constraints::EmbeddedMesh
       Core::LinAlg::SparseMatrix& global_stress_interface,                                    \
       Core::LinAlg::SparseMatrix& global_stress_background,                                   \
       Core::LinAlg::SparseMatrix& global_stress_interface_background,                         \
-      Core::LinAlg::FEVector<double>& global_penalty_constraint,                              \
-      Core::LinAlg::FEVector<double>& global_stress_constraint,                               \
+      Core::LinAlg::FEVector<double>& global_constraint_penalty,                              \
+      Core::LinAlg::FEVector<double>& global_constraint_stress,                               \
       const Core::LinAlg::Matrix<Interface::n_dof_, Interface::n_dof_, double>&               \
-          local_stiffness_penalty_interface,                                                  \
+          local_penalty_interface,                                                            \
       const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&             \
-          local_stiffness_penalty_background,                                                 \
+          local_penalty_background,                                                           \
       const Core::LinAlg::Matrix<Interface::n_dof_, Background::n_dof_, double>&              \
-          local_stiffness_penalty_interface_background,                                       \
+          local_penalty_interface_background,                                                 \
       const Core::LinAlg::Matrix<ParentInterface::n_dof_, ParentInterface::n_dof_, double>&   \
-          local_stiffness_nitsche_parent,                                                     \
+          local_stress_parent,                                                                \
       const Core::LinAlg::Matrix<Background::n_dof_, Background::n_dof_, double>&             \
-          local_stiffness_nitsche_background,                                                 \
+          local_stress_background,                                                            \
       const Core::LinAlg::Matrix<ParentInterface::n_dof_, Background::n_dof_, double>&        \
-          local_stiffness_nitsche_parent_background,                                          \
+          local_stress_parent_background,                                                     \
       const Core::LinAlg::Matrix<Interface::n_dof_ + Background::n_dof_, 1, double>&          \
           local_constraint_penalty,                                                           \
       const Core::LinAlg::Matrix<ParentInterface::n_dof_ + Background::n_dof_, 1, double>&    \
-          local_constraint_nitsche);
+          local_constraint_stress);
 
   initialize_template_assemble_local_nitsche_contributions(t_quad4, t_hex8, t_hex8);
   initialize_template_assemble_local_nitsche_contributions(t_nurbs9, t_nurbs27, t_hex8);
