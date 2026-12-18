@@ -63,23 +63,15 @@ IO/RUNTIME VTK OUTPUT/STRUCTURE:
   STRESS_STRAIN: false
 MATERIALS:
   - MAT: 1
-    MAT_ElastHyper:
-      NUMMAT: 1
-      MATIDS: [3]
-      DENS: 7.8e-07
-  - MAT: 3
-    ELAST_CoupSVK:
+    MAT_Struct_StVenantKirchhoff:
       YOUNG: 1
       NUE: 0.0
+      DENS: 7.8e-07
   - MAT: 2
-    MAT_ElastHyper:
-      NUMMAT: 1
-      MATIDS: [4]
-      DENS: 7.8e-07
-  - MAT: 4
-    ELAST_CoupSVK:
+    MAT_Struct_StVenantKirchhoff:
       YOUNG: 1
       NUE: 0.0
+      DENS: 7.8e-07
 SOLVER 1:
   NAME: "Struct_Solver"
   SOLVER: "Superlu"

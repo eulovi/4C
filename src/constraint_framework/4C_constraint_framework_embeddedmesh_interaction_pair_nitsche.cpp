@@ -18,6 +18,7 @@
 #include "4C_geometry_pair_element_evaluation_functions.hpp"
 #include "4C_geometry_pair_line_to_surface.hpp"
 #include "4C_geometry_pair_line_to_volume.hpp"
+#include "4C_mat_elasthyper.hpp"
 #include "4C_solid_ele.hpp"
 #include "4C_solid_ele_calc_lib_nitsche.hpp"
 
@@ -39,6 +40,28 @@ Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface, Par
   FOUR_C_ASSERT(face_element1_->parent_element() != nullptr,
       "Parent element of the interface face is not set!");
 
+  // The linearization of the first Piola-Kirchhoff stress neglects the derivative of the
+  // material tangent, which is only exact for a St. Venant-Kirchhoff material. This material can
+  // be given either directly (MAT_Struct_StVenantKirchhoff) or as a hyperelastic material with a
+  // single St. Venant-Kirchhoff summand (MAT_ElastHyper with ELAST_CoupSVK).
+  auto check_material = [](const Discret::Elements::Solid<3>& solid_ele)
+  {
+    const auto material = solid_ele.solid_material();
+
+    bool is_stvenant_kirchhoff = material->material_type() == Core::Materials::m_stvenant;
+    if (const auto* elasthyper = dynamic_cast<const Mat::ElastHyper*>(material.get()))
+    {
+      is_stvenant_kirchhoff = elasthyper->num_mat() == 1 &&
+                              elasthyper->get_pot_summand_ptr(Core::Materials::mes_coupSVK);
+    }
+
+    if (!is_stvenant_kirchhoff)
+      FOUR_C_THROW(
+          "The Nitsche method for embedded meshes is only implemented for St. Venant-Kirchhoff "
+          "materials, but element {} has a different material.",
+          solid_ele.id());
+  };
+
   // Get kinematics of parent and background elements
   auto* parent_solid_ele =
       dynamic_cast<const Discret::Elements::Solid<3>*>(&this->parent_element_1());
@@ -46,12 +69,14 @@ Constraints::EmbeddedMesh::SurfaceToBackgroundCouplingPairNitsche<Interface, Par
     FOUR_C_THROW(
         "This implementation of the embedded mesh method only works for new solid elements.");
   parent_element1_kinem_ = parent_solid_ele->kinematic_type();
+  check_material(*parent_solid_ele);
 
   auto* background_solid_ele = dynamic_cast<const Discret::Elements::Solid<3>*>(&this->element_2());
   if (!background_solid_ele)
     FOUR_C_THROW(
         "This implementation of the embedded mesh method only works for new solid elements.");
   element2_kinem_ = background_solid_ele->kinematic_type();
+  check_material(*background_solid_ele);
 
   // Initialize the element positions and displacement containers
   ele1pos_ = GeometryPair::InitializeElementData<Interface, double>::initialize(&this->element_1());
@@ -250,46 +275,59 @@ void interface_element_gp_in_solid(const Core::Elements::FaceElement& face_eleme
   for (int idim = 0; idim < dim; idim++) gp_coord_parent(idim) = temp_gp_coord_parent(0, idim);
 }
 
+/**
+ * \brief Kinematic and stress quantities of a solid element, evaluated at a point
+ * \f$\boldsymbol{\xi}\f$ in its parameter space.
+ *
+ * In the Nitsche method, \f$\boldsymbol{\xi}\f$ is a Gauss point on the interface
+ * \f$\Gamma_{*}\f$, mapped either into the parent element of the interface element (boundary
+ * layer \f$\mathcal{L}\f$) or into the background element \f$\mathcal{B}\f$. These quantities
+ * are needed to evaluate the traction \f$\mathbf{P}\mathbf{N}\f$ and its variation and
+ * linearization. They are computed in evaluate_domain_quantities_at_xi().
+ */
 template <Core::FE::CellType celltype>
 struct QuantitiesDomainEvaluatedAtXi
 {
-  /// Derivative of the shape functions w.r.t. the reference coordinates
+  //! Derivatives of the shape functions w.r.t. the reference coordinates,
+  //! \f$\partial N_A / \partial \mathbf{X}\f$ (one column per node \f$A\f$)
   const Core::LinAlg::Matrix<Core::FE::dim<celltype>, Core::FE::num_nodes(celltype), double> N_XYZ_;
 
-  /// Deformation gradient
+  //! Deformation gradient \f$\mathbf{F}\f$
   const Core::LinAlg::Matrix<3, 3> defgrad_;
 
-  /// First Piola-Kirchhoff stresses
+  //! First Piola-Kirchhoff stress \f$\mathbf{P} = \mathbf{F}\mathbf{S}\f$
   const Core::LinAlg::Matrix<3, 3> pk1_;
 
-  /// Second Piola-Kirchhoff stresses
+  //! Second Piola-Kirchhoff stress \f$\mathbf{S}\f$ (pk2_.pk2_) and the material tangent
+  //! \f$\mathbb{C} = \partial \mathbf{S} / \partial \mathbf{E}\f$ (pk2_.cmat_)
   Discret::Elements::Stress<celltype> pk2_;
 };
 
 
 /**
  * \brief Derivatives of kinematic and stress quantities w.r.t. one displacement DOF
- * \f$d_{a}\f$ (direction \f$a\f$), evaluated at a point in the element.
+ * \f$d_{Aa}\f$ (node \f$A\f$, direction \f$a\f$), evaluated at a point in the element.
  *
  * They are needed for the variation of the first Piola-Kirchhoff stress,
- * \f$\partial \mathbf{P} / \partial d_{a}\f$, and for its linearization in
+ * \f$\partial \mathbf{P} / \partial d_{Aa}\f$, and for its linearization in
  * evaluate_lin_variation_first_pk().
  */
 template <Core::FE::CellType celltype>
 struct LinearizationDependencies
 {
-  //! Derivative of the deformation gradient w.r.t. one displacement DOF
-  //! \f$\partial \mathbf{F} / \partial d_{a} = \mathbf{e}_a \otimes \nabla_{\mathbf{X}} N\f$
+  //! Derivative of the deformation gradient,
+  //! \f$\partial \mathbf{F} / \partial d_{Aa} = \mathbf{e}_a \otimes \nabla_{\mathbf{X}} N_A\f$
   Core::LinAlg::Matrix<Core::FE::dim<celltype>, Core::FE::dim<celltype>> d_defgrad_;
 
-  //! Derivative of the second Piola-Kirchhoff stress w.r.t. one displacement DOF
-  //! For a St. Venant Kirchoff material, this is done by
-  //! \f$\partial \mathbf{S} / \partial d_{a} = \mathbb{C} : \partial \mathbf{E} / \partial d_{a}\f$
+  //! Derivative of the second Piola-Kirchhoff stress,
+  //! \f$\partial \mathbf{S} / \partial d_{Aa} = \mathbb{C} : \partial \mathbf{E} / \partial
+  //! d_{Aa}\f$
   Core::LinAlg::Matrix<3, 3> d_pk2_;
 };
 
-// Helper function to evaluate necessary quantities of a domain at xi (like stress, deformation
-// gradient and so on...)
+/**
+ * \brief Evaluate necessary quantities of a domain at xi (like stress, deformation gradient, etc.)
+ */
 template <Core::FE::CellType celltype>
 QuantitiesDomainEvaluatedAtXi<celltype> evaluate_domain_quantities_at_xi(
     const Core::FE::Discretization& discret, const Core::Elements::Element& element,
@@ -393,13 +431,47 @@ QuantitiesDomainEvaluatedAtXi<celltype> evaluate_domain_quantities_at_xi(
 }
 
 
-// Calculate the variation of the 1st. Piola-Kirchhoff stresses at a node in a certain dimensional
-// direction (in 3D, dir = 0, 1, 2)
+/**
+ * \brief Evaluate the variation of the first Piola-Kirchhoff stress w.r.t. one displacement DOF
+ * \f$d_{Aa}\f$ (node \f$A\f$, direction \f$a\f$) at a point in the element.
+ *
+ * With \f$\mathbf{P} = \mathbf{F}\mathbf{S}\f$,
+ * \f[
+ *   \frac{\partial \mathbf{P}}{\partial d_{Aa}}
+ *     = \frac{\partial \mathbf{F}}{\partial d_{Aa}} \, \mathbf{S}
+ *     + \mathbf{F} \, \frac{\partial \mathbf{S}}{\partial d_{Aa}},
+ *   \qquad
+ *   \frac{\partial \mathbf{F}}{\partial d_{Aa}} = \mathbf{e}_a \otimes \nabla_{\mathbf{X}} N_A,
+ *   \qquad
+ *   \frac{\partial \mathbf{S}}{\partial d_{Aa}}
+ *     = \mathbb{C} : \frac{\partial \mathbf{E}}{\partial d_{Aa}},
+ * \f]
+ * where the derivative of the strain depends on the kinematic type of the element:
+ * \f[
+ *   \frac{\partial \mathbf{E}}{\partial d_{Aa}} =
+ *   \begin{cases}
+ *     \operatorname{sym}\left( \mathbf{F}^\mathsf{T} \dfrac{\partial \mathbf{F}}{\partial d_{Aa}}
+ *       \right) & \text{nonlinear kinematics (total Lagrangian)}, \\[1ex]
+ *     \operatorname{sym}\left( \dfrac{\partial \mathbf{F}}{\partial d_{Aa}} \right)
+ *       & \text{linear kinematics}.
+ *   \end{cases}
+ * \f]
+ *
+ * @param num_node (in) Local index \f$A\f$ of the node in the element
+ * @param n_dir (in) Direction \f$a\f$ of the DOF (0, 1 or 2)
+ * @param quantities_domain_at_xi (in) Shape function derivatives, deformation gradient,
+ * stresses and material tangent at the evaluation point
+ * @param kinem_type (in) Kinematic type of the element
+ * @return Tuple of the variation \f$\partial \mathbf{P} / \partial d_{Aa}\f$ and the
+ * LinearizationDependencies (\f$\partial \mathbf{F} / \partial d_{Aa}\f$ and
+ * \f$\partial \mathbf{S} / \partial d_{Aa}\f$), which are used in
+ * evaluate_lin_variation_first_pk()
+ */
 template <Core::FE::CellType celltype>
 std::tuple<Core::LinAlg::Matrix<3, 3>, LinearizationDependencies<celltype>>
-evaluate_variation_first_pk_at_node_dir(unsigned int& num_node, unsigned int& n_dir,
-    QuantitiesDomainEvaluatedAtXi<celltype>& quantities_domain_at_xi,
-    FourC::Solid::KinemType kinem_type)
+evaluate_variation_first_pk_at_node_dir(const unsigned int num_node, const unsigned int n_dir,
+    const QuantitiesDomainEvaluatedAtXi<celltype>& quantities_domain_at_xi,
+    const FourC::Solid::KinemType kinem_type)
 {
   LinearizationDependencies<celltype> linearization_dependencies;
 
@@ -409,7 +481,7 @@ evaluate_variation_first_pk_at_node_dir(unsigned int& num_node, unsigned int& n_
     linearization_dependencies.d_defgrad_(n_dir, i_dim) =
         quantities_domain_at_xi.N_XYZ_(i_dim, num_node);
 
-  // Get the variation of the Green-Lagrange strains at a node and direction
+  // Get the variation of the strains at a node and direction
   Core::LinAlg::Matrix<3, 3> d_strain(Core::LinAlg::Initialization::zero);
   if (kinem_type == FourC::Solid::KinemType::linear)
   {
@@ -480,11 +552,45 @@ evaluate_variation_first_pk_at_node_dir(unsigned int& num_node, unsigned int& n_
   return {d_pk1_node_dir, linearization_dependencies};
 }
 
+/**
+ * \brief Evaluate the linearization of the variation of the first Piola-Kirchhoff stress, i.e.,
+ * its second derivative w.r.t. two displacement DOFs \f$d_{Aa}\f$ (node \f$A\f$, direction
+ * \f$a\f$) and \f$d_{Bb}\f$ (node \f$B\f$, direction \f$b\f$).
+ *
+ * With \f$\mathbf{P} = \mathbf{F}\mathbf{S}\f$, and since \f$\mathbf{F}\f$ is linear in the
+ * displacements,
+ * \f[
+ *   \frac{\partial^2 \mathbf{P}}{\partial d_{Aa} \, \partial d_{Bb}}
+ *     = \frac{\partial \mathbf{F}}{\partial d_{Aa}} \frac{\partial \mathbf{S}}{\partial d_{Bb}}
+ *     + \frac{\partial \mathbf{F}}{\partial d_{Bb}} \frac{\partial \mathbf{S}}{\partial d_{Aa}}
+ *     + \mathbf{F} \left( \mathbb{C} :
+ *       \frac{\partial^2 \mathbf{E}}{\partial d_{Aa} \, \partial d_{Bb}} \right),
+ *   \qquad
+ *   \frac{\partial^2 \mathbf{E}}{\partial d_{Aa} \, \partial d_{Bb}}
+ *     = \operatorname{sym}\left( \frac{\partial \mathbf{F}}{\partial d_{Aa}}^\mathsf{T}
+ *       \frac{\partial \mathbf{F}}{\partial d_{Bb}} \right).
+ * \f]
+ * The derivatives \f$\partial \mathbf{F} / \partial d\f$ and \f$\partial \mathbf{S} / \partial d\f$
+ * are taken from the LinearizationDependencies of the two DOFs. The result is needed for the
+ * stiffness contribution of the symmetric Nitsche term
+ * \f$-\int_{\Gamma_{*}} \langle \delta\mathbf{P} \rangle \mathbf{N} \cdot [[\mathbf{u}]] \,
+ * \mathrm{d}A_0\f$.
+ *
+ * \note This function is implemented only for solid elements with a St. Venant-Kirchhoff material.
+ *
+ * @param lin_dependencies_d_dof (in) Derivatives of \f$\mathbf{F}\f$ and \f$\mathbf{S}\f$ w.r.t.
+ * the DOF \f$d_{Aa}\f$ of the variation
+ * @param lin_dependencies_dof (in) Derivatives of \f$\mathbf{F}\f$ and \f$\mathbf{S}\f$ w.r.t.
+ * the DOF \f$d_{Bb}\f$ of the linearization
+ * @param quantities_domain_at_xi (in) Deformation gradient, stresses and material tangent at the
+ * evaluation point
+ * @return Second derivative \f$\partial^2 \mathbf{P} / (\partial d_{Aa} \, \partial d_{Bb})\f$
+ */
 template <Core::FE::CellType celltype>
 Core::LinAlg::Matrix<Core::FE::dim<celltype>, Core::FE::dim<celltype>>
-evaluate_lin_variation_first_pk(LinearizationDependencies<celltype>& lin_dependencies_d_dof,
-    LinearizationDependencies<celltype>& lin_dependencies_dof,
-    QuantitiesDomainEvaluatedAtXi<celltype>& quantities_domain_at_xi)
+evaluate_lin_variation_first_pk(const LinearizationDependencies<celltype>& lin_dependencies_d_dof,
+    const LinearizationDependencies<celltype>& lin_dependencies_dof,
+    const QuantitiesDomainEvaluatedAtXi<celltype>& quantities_domain_at_xi)
 {
   // Get the linearization of the virtual Green-Lagrange strains
   Core::LinAlg::Matrix<3, 3> lin_d_glstrain(Core::LinAlg::Initialization::zero);

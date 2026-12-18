@@ -29,6 +29,10 @@ namespace Constraints::EmbeddedMesh
    * Kirchhoff stresses on the interface and background elements. The evaluation of the stresses on
    * the interface element requires not only the deformation state of its DOFs but of the DOFs of
    * its parent element.
+   *
+   * \note The linearization of the variation of the first Piola-Kirchhoff stress in
+   * evaluate_lin_variation_first_pk(...) is implemented only for the case of a St. Venant-Kirchhoff
+   * material. This check is done in the constructor of this type of pair.
    */
   template <typename Interface, typename ParentInterface, typename Background>
   class SurfaceToBackgroundCouplingPairNitsche : public SolidInteractionPair
@@ -126,7 +130,7 @@ namespace Constraints::EmbeddedMesh
      * background  DOFs.
      * @param local_penalty_interface_background (in/out) Local penalty contributions derived w.r.t
      * the interface and background DOFs.
-     * @param local_penalty_interface_background (in/out) Local penalty contributions to the
+     * @param local_constraint_penalty (in/out) Local penalty contributions to the
      * residual.
      */
     void evaluate_penalty_contributions_nitsche(

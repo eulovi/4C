@@ -92,7 +92,7 @@ namespace Constraints::EmbeddedMesh
    * @param cutwizard (in) object of the cut library that performs the cut operation.
    * @param params_ptr (in) pointer to the embeddedmesh parameters
    * @param discret (in) solid discretization
-   * @param embedded_mesh_solid_interaction_pairs (out) embedded mesh coupling pairs
+   * @param embeddedmesh_coupling_pairs (out) embedded mesh coupling pairs
    */
   void get_coupling_pairs_and_background_elements(
       std::vector<BackgroundInterfaceInfo>& info_background_interface_elements,
